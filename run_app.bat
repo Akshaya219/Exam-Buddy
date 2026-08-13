@@ -24,21 +24,27 @@ if not exist ".env" (
     )
 )
 
-echo [1/2] Starting backend (Uvicorn) on http://localhost:8000 ...
-start "Backend (FastAPI)" cmd /k ".venv\Scripts\activate.bat && uvicorn app.main:app --host 127.0.0.1 --port 8000"
+echo [1/2] Starting backend silently in background (http://localhost:8000)...
+powershell -Command "Start-Process -FilePath '.venv\Scripts\uvicorn.exe' -ArgumentList 'app.main:app --host 127.0.0.1 --port 8000' -WindowStyle Hidden"
 
 :: Brief pause to let backend start up
+timeout /t 2 /nobreak >nul
+
+echo [2/2] Starting frontend silently in background (http://localhost:8501)...
+powershell -Command "Start-Process -FilePath '.venv\Scripts\streamlit.exe' -ArgumentList 'run frontend/streamlit_app.py' -WindowStyle Hidden"
+
+:: Wait for frontend to initialize
 timeout /t 3 /nobreak >nul
 
-echo [2/2] Starting frontend (Streamlit) on http://localhost:8501 ...
-start "Frontend (Streamlit)" cmd /k ".venv\Scripts\activate.bat && streamlit run frontend/streamlit_app.py"
+:: Open browser automatically
+start http://localhost:8501
 
 echo.
 echo =======================================================================
-echo   Both services are starting in separate windows!
+echo   Services are running smoothly in the background!
 echo   
-echo   - Backend API Docs : http://localhost:8000/docs
 echo   - Frontend UI      : http://localhost:8501
+echo   - Backend API Docs : http://localhost:8000/docs
 echo =======================================================================
 echo.
-pause
+timeout /t 3 >nul

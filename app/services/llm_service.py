@@ -144,6 +144,30 @@ async def _resolve_model(client: Any) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _extract_chunk_content(chunk: Any) -> str:
+    """Extract content string safely whether chunk is dict or Pydantic ChatResponse object."""
+    if isinstance(chunk, dict):
+        msg = chunk.get("message", {})
+        if isinstance(msg, dict):
+            return str(msg.get("content", "") or "")
+        return str(getattr(msg, "content", "") or "")
+    msg = getattr(chunk, "message", None)
+    if msg:
+        if isinstance(msg, dict):
+            return str(msg.get("content", "") or "")
+        return str(getattr(msg, "content", "") or "")
+    return ""
+
+
+async def _collect_stream(stream_resp: Any) -> str:
+    tokens = []
+    async for chunk in stream_resp:
+        content = _extract_chunk_content(chunk)
+        if content:
+            tokens.append(content)
+    return "".join(tokens).strip()
+
+
 async def generate_answer(
     prompt: BuiltPrompt,
     retrieved_chunks: List[RetrievedChunk],
@@ -181,15 +205,7 @@ async def generate_answer(
             stream=True,
         )
 
-        async def _collect_stream():
-            tokens = []
-            async for chunk in stream_resp:
-                content = chunk.get("message", {}).get("content", "")
-                if content:
-                    tokens.append(content)
-            return "".join(tokens).strip()
-
-        answer_text = await asyncio.wait_for(_collect_stream(), timeout=settings.ollama_timeout_seconds)
+        answer_text = await asyncio.wait_for(_collect_stream(stream_resp), timeout=settings.ollama_timeout_seconds)
         latency = time.monotonic() - start
 
         if not answer_text:
@@ -241,7 +257,7 @@ async def stream_answer(
             },
             stream=True,
         ):
-            token = chunk.get("message", {}).get("content", "")
+            token = _extract_chunk_content(chunk)
             if token:
                 yield token
 

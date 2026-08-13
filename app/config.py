@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_llm_model: str = "qwen2.5-coder:7b"
     ollama_embed_model: str = "nomic-embed-text:latest"
-    ollama_timeout_seconds: int = 45
+    ollama_timeout_seconds: int = 120
 
     # ── LLM generation params ────────────────────────────────────────────────
     llm_temperature: float = 0.1

@@ -1,4 +1,4 @@
-﻿# Exam Buddy - RAG Study Assistant
+# Exam Buddy - RAG Study Assistant
 
 Exam Buddy is a FastAPI + Streamlit application that ingests study documents and answers questions using retrieval-augmented generation (RAG) with Ollama and ChromaDB.
 
@@ -92,6 +92,7 @@ Core production-related settings:
 - `OLLAMA_BASE_URL`
 - `OLLAMA_LLM_MODEL`
 - `OLLAMA_EMBED_MODEL`
+- `OLLAMA_TIMEOUT_SECONDS` (default: `120`)
 - `MAX_FILE_SIZE_MB`
 - `MAX_QUEUE_SIZE`
 
@@ -133,13 +134,12 @@ Before deployment:
 - Configure process manager/service restart policy
 - Add CI pipeline for tests on every push
 
-## Git Push Checklist (Today)
+## Git Push Checklist
 
 ```powershell
 git status
 git add .
-git commit -m "Production hardening: auth, CORS, queue shutdown, README updates"
-git push origin <your-branch>
+git commit -m "Update README and improve application timeout and streaming resilience"
+git push origin main
 ```
 
-If you are pushing to `main`, replace `<your-branch>` with `main`.

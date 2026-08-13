@@ -107,7 +107,12 @@ def health_url() -> str:
 
 
 def request_headers() -> Dict[str, str]:
-    api_key = os.getenv("EXAM_BUDDY_API_KEY") or st.secrets.get("EXAM_BUDDY_API_KEY", "")
+    api_key = os.getenv("EXAM_BUDDY_API_KEY")
+    if not api_key:
+        try:
+            api_key = st.secrets.get("EXAM_BUDDY_API_KEY", "")
+        except Exception:
+            api_key = ""
     return {"X-API-Key": api_key} if api_key else {}
 
 
@@ -326,7 +331,7 @@ if mode == "Study Chat":
                         api_url("/query"),
                         json=payload,
                         headers=request_headers(),
-                        timeout=60,
+                        timeout=150,
                     )
                     if resp.status_code == 200:
                         data = resp.json()
@@ -418,7 +423,7 @@ elif mode == "Practice Quiz":
                         "difficulty": quiz_diff,
                     },
                     headers=request_headers(),
-                    timeout=60,
+                    timeout=150,
                 )
                 if resp.status_code == 200:
                     st.session_state.quiz_data = resp.json()
@@ -520,7 +525,7 @@ elif mode == "Study Guide":
                         "difficulty": guide_diff,
                     },
                     headers=request_headers(),
-                    timeout=60,
+                    timeout=150,
                 )
                 if resp.status_code == 200:
                     st.session_state.guide_data = resp.json()
