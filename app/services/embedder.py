@@ -1,6 +1,4 @@
 """
-app/services/embedder.py  — Prompt 4
-──────────────────────────────────────
 Async embedding generation via Ollama's nomic-embed-text model.
 
 Features:
@@ -108,3 +106,8 @@ def is_ollama_available() -> bool:
             return resp.status == 200
     except Exception:
         return False
+
+
+async def is_ollama_available_async() -> bool:
+    """Run availability probe in a thread to avoid blocking async endpoints."""
+    return await asyncio.to_thread(is_ollama_available)

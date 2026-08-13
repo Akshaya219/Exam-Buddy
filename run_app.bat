@@ -1,9 +1,9 @@
 @echo off
-TITLE AI Buddy Launcher
+TITLE RAG Study Assistant Launcher
 COLOR 0A
 
 echo =======================================================================
-echo                 AI Buddy — Conversational AI ^& RAG System             
+echo                 RAG Study Assistant                                     
 echo =======================================================================
 echo.
 
@@ -24,21 +24,21 @@ if not exist ".env" (
     )
 )
 
-echo [1/2] Starting AI Buddy Backend (Uvicorn) on http://localhost:8000 ...
-start "AI Buddy Backend (FastAPI)" cmd /k ".venv\Scripts\activate.bat && uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+echo [1/2] Starting backend (Uvicorn) on http://localhost:8000 ...
+start "Backend (FastAPI)" cmd /k ".venv\Scripts\activate.bat && uvicorn app.main:app --host 127.0.0.1 --port 8000"
 
 :: Brief pause to let backend start up
 timeout /t 3 /nobreak >nul
 
-echo [2/2] Starting AI Buddy Frontend (Streamlit) on http://localhost:8501 ...
-start "AI Buddy Frontend (Streamlit)" cmd /k ".venv\Scripts\activate.bat && streamlit run frontend/streamlit_app.py"
+echo [2/2] Starting frontend (Streamlit) on http://localhost:8501 ...
+start "Frontend (Streamlit)" cmd /k ".venv\Scripts\activate.bat && streamlit run frontend/streamlit_app.py"
 
 echo.
 echo =======================================================================
 echo   Both services are starting in separate windows!
 echo   
 echo   - Backend API Docs : http://localhost:8000/docs
-echo   - AI Buddy UI      : http://localhost:8501
+echo   - Frontend UI      : http://localhost:8501
 echo =======================================================================
 echo.
 pause

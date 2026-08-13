@@ -1,1 +1,1 @@
-"""AntiGravity RAG — Document Ingestion Pipeline."""
+"""RAG document ingestion pipeline."""

@@ -1,7 +1,5 @@
 """
-app/services/llm_service.py  — Prompt 6
-─────────────────────────────────────────
-AI Buddy LLM generation layer via Ollama.
+LLM generation layer via Ollama.
 
 Features:
 - Async streaming and non-streaming generation
@@ -46,7 +44,7 @@ class LLMResponse:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Friendly Fallback (when Ollama is offline or model loading)
+# Fallback behavior (when Ollama is offline or model loading)
 # ─────────────────────────────────────────────────────────────────────────────
 
 _GREETINGS = {"hi", "hello", "hey", "greetings", "hi there", "hello there", "who are you", "what is your name"}
@@ -61,15 +59,13 @@ def _build_fallback(chunks: List[RetrievedChunk], question: str) -> LLMResponse:
     if not chunks:
         if any(g in q_clean for g in _GREETINGS) or len(q_clean) <= 10:
             answer = (
-                "Hello! 👋 I am **Exam Buddy**, your AI study assistant.\n\n"
-                "How can I help you today? Ask me any study question or attach your lecture slides (.pptx), "
-                "notes (.docx), or textbooks (.pdf)!\n\n"
-                "*(Note: Ollama is currently loading or offline. To enable full LLM responses, "
-                "ensure Ollama is running with `ollama serve` and `ollama pull qwen2.5-coder:7b`.)*"
+                "Hello. I can help with study questions and document-based Q&A.\n\n"
+                "Ollama is currently loading or offline. To enable full LLM responses, "
+                "run `ollama serve` and pull the configured model."
             )
         else:
             answer = (
-                "⚠️ **Exam Buddy Fallback Mode**: The LLM model is currently offline or loading, "
+                "Fallback mode: the LLM model is currently offline or loading, "
                 "and no matching study document excerpts were found.\n\n"
                 "To enable general AI chat, start Ollama (`ollama serve`). "
                 "Or attach lecture slides/notes to search their contents!"
@@ -77,7 +73,7 @@ def _build_fallback(chunks: List[RetrievedChunk], question: str) -> LLMResponse:
     else:
         top = chunks[0]
         answer = (
-            f"⚠️ **Exam Buddy Fallback Mode**: LLM model unavailable — showing top relevant excerpt "
+            f"Fallback mode: LLM model unavailable. Showing top relevant excerpt "
             f"(relevance: {top.similarity:.0%}):\n\n"
             f"**From {top.doc_filename or top.doc_id} "
             f"(pages {top.page_range[0]}–{top.page_range[1]}):**\n\n"
@@ -153,7 +149,7 @@ async def generate_answer(
     retrieved_chunks: List[RetrievedChunk],
 ) -> LLMResponse:
     """
-    Generate an answer using AI Buddy via Ollama.
+    Generate an answer using Ollama.
     Falls back gracefully if Ollama is offline or times out.
     """
     import time
@@ -251,4 +247,4 @@ async def stream_answer(
 
     except Exception as exc:
         logger.warning("Streaming failed (%s) — yielding fallback.", exc)
-        yield "Hello! I am **AI Buddy**. Ollama is currently offline — start `ollama serve` to enable full streaming."
+        yield "Ollama is currently offline. Start `ollama serve` to enable full streaming."

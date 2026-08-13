@@ -1,5 +1,5 @@
 """
-app/services/retriever.py  — Prompt 5
+app/services/retriever.py
 ───────────────────────────────────────
 Hybrid retrieval: BM25 (lexical) + semantic (cosine) over document chunks.
 

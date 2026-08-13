@@ -1,5 +1,5 @@
 """
-app/services/ocr_engine.py  — Prompt 2
+app/services/ocr_engine.py
 ────────────────────────────────────────
 Production-grade OCR pipeline:
   1. Image pre-processing: deskew → CLAHE contrast → Gaussian denoising

@@ -1,1 +1,1 @@
-"""AntiGravity RAG — services package."""
+"""Service layer package."""

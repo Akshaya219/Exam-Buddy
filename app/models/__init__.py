@@ -1,1 +1,1 @@
-"""AntiGravity RAG — models package."""
+"""Data models package."""

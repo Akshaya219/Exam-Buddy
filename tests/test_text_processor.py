@@ -1,4 +1,4 @@
-"""tests/test_text_processor.py — Prompt 3 unit tests."""
+"""Unit tests for text processing module."""
 from __future__ import annotations
 
 import pytest

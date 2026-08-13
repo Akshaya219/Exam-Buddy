@@ -1,5 +1,5 @@
 """
-app/services/vector_store.py  — Prompt 4
+app/services/vector_store.py
 ──────────────────────────────────────────
 ChromaDB wrapper for document chunk storage and retrieval.
 

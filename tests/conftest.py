@@ -42,7 +42,7 @@ def minimal_pdf(tmp_path: Path) -> Path:
         b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
         b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
         b"4 0 obj\n<< /Length 44 >>\nstream\n"
-        b"BT /F1 12 Tf 100 700 Td (Hello AntiGravity) Tj ET\n"
+        b"BT /F1 12 Tf 100 700 Td (Hello Sample Doc) Tj ET\n"
         b"endstream\nendobj\n"
         b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
         b"xref\n0 6\n"

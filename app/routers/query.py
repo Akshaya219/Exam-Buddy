@@ -1,6 +1,4 @@
 """
-app/routers/query.py  — Prompt 8
-──────────────────────────────────
 Document Q&A endpoints.
 
 Endpoints:
@@ -19,7 +17,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.config import settings
@@ -36,7 +34,8 @@ from app.models.schemas import (
     SystemMetrics,
 )
 from app.services.confidence_scorer import compute_confidence
-from app.services.embedder import embed_text, is_ollama_available
+from app.services.embedder import is_ollama_available_async
+from app.services.security import require_api_key
 from app.services.llm_service import generate_answer, stream_answer
 from app.services.prompt_builder import build_qa_prompt
 from app.services.retriever import retrieve_chunks
@@ -66,7 +65,7 @@ async def _run_rag_pipeline(req: QueryRequest) -> dict:
     )
 
     # ── 2. Determine retrieval mode ───────────────────────────────────────────
-    ollama_up = is_ollama_available()
+    ollama_up = await is_ollama_available_async()
     if not chunks:
         mode_str = "fallback"
     elif not ollama_up:
@@ -139,7 +138,10 @@ async def _run_rag_pipeline(req: QueryRequest) -> dict:
         "Returns answer with sources and confidence breakdown."
     ),
 )
-async def query_documents(request: Request, req: QueryRequest) -> JSONResponse:
+async def query_documents(
+    req: QueryRequest,
+    _: None = Depends(require_api_key),
+) -> JSONResponse:
     if not req.stream:
         result = await _run_rag_pipeline(req)
         return JSONResponse(content=result)
@@ -167,7 +169,10 @@ async def query_documents(request: Request, req: QueryRequest) -> JSONResponse:
     response_model=dict,
     summary="Queue a Q&A query for async processing",
 )
-async def query_async(req: QueryRequest) -> JSONResponse:
+async def query_async(
+    req: QueryRequest,
+    _: None = Depends(require_api_key),
+) -> JSONResponse:
     job_id = f"qjob_{generate_doc_id()}"
     job = Job(
         job_id=job_id,
@@ -183,7 +188,7 @@ async def query_async(req: QueryRequest) -> JSONResponse:
         content={
             "job_id": job_id,
             "status": "queued",
-            "estimated_wait_seconds": job_queue._queue.qsize() * 15,
+            "estimated_wait_seconds": job_queue.queue_size() * 15,
             "created_at": job.created_at.isoformat(),
         },
     )
@@ -245,7 +250,10 @@ async def list_all_documents() -> JSONResponse:
     "/documents/{doc_id}",
     summary="Delete a document and all its chunks",
 )
-async def remove_document(doc_id: str) -> JSONResponse:
+async def remove_document(
+    doc_id: str,
+    _: None = Depends(require_api_key),
+) -> JSONResponse:
     deleted = await delete_document(doc_id)
     if deleted == 0:
         raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found.")
@@ -262,10 +270,10 @@ async def remove_document(doc_id: str) -> JSONResponse:
     response_model=SystemMetrics,
     summary="System health and performance metrics",
 )
-async def system_metrics() -> JSONResponse:
+async def system_metrics(_: None = Depends(require_api_key)) -> JSONResponse:
     docs = await list_documents()
     db_size = await collection_size()
-    ollama_up = is_ollama_available()
+    ollama_up = await is_ollama_available_async()
 
     jobs = job_queue.all_jobs()
     queued_count = sum(1 for j in jobs.values() if j.status.value == "queued")

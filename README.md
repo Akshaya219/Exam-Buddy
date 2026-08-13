@@ -1,126 +1,145 @@
-# 🎓 Exam Buddy — Universal All-Subject AI Study Assistant & RAG System
+﻿# Exam Buddy - RAG Study Assistant
 
-**Exam Buddy** is an advanced, production-ready AI study assistant and document RAG (Retrieval-Augmented Generation) platform powered by **FastAPI**, **ChromaDB**, **Ollama (`qwen2.5-coder:7b` & `nomic-embed-text`)**, **Tesseract OCR**, and **Streamlit**.
+Exam Buddy is a FastAPI + Streamlit application that ingests study documents and answers questions using retrieval-augmented generation (RAG) with Ollama and ChromaDB.
 
-Designed as a **universal academic study assistant**, Exam Buddy supports **all subjects and disciplines** — including Biology, Medicine, Computer Science, Physics, Chemistry, Law, History, Literature, Economics, Business, Mathematics, and Engineering.
+This project supports:
+- Document ingestion with validation and deduplication (SHA-256)
+- Text extraction from PDF, DOCX, PPTX, PNG, JPG (with OCR fallback)
+- Hybrid retrieval (BM25 + semantic vectors)
+- Study chat, quiz generation, and study guide generation
 
----
-
-## ✨ Core Features
-
-- 💬 **Context-Aware Study Chat**: Ask questions across your lecture slides (`.pptx`), notes (`.docx`), textbooks (`.pdf`), and images (`.png`, `.jpg`). Responses include slide/page citations and confidence metrics.
-- 📝 **AI Practice Quiz Generator**: Instantly generate custom multiple-choice questions (MCQs) with options A/B/C/D, answer keys, comprehensive explanations, and interactive score tracking.
-- 📄 **Executive Study Guide Generator**: Synthesize heavy study materials into structured revision guides complete with summaries, key terms & definitions, main takeaways, and essay/discussion prompts.
-- ⚡ **Instant Document Deduplication**: Uses SHA-256 fingerprinting to index files. Re-uploading existing files finishes in **~10ms** without redundant OCR or embedding computation.
-- 🔍 **Hybrid Retrieval Engine (RRF)**: Merges lexical keyword search (**BM25 Okapi**) with dense semantic vector search (**ChromaDB + Nomic Embed Text**) via Reciprocal Rank Fusion.
-- 👁️ **Multi-Language OCR Engine**: Automatically applies OpenCV preprocessing (CLAHE contrast & deskewing) and Tesseract OCR for scanned PDFs and image-based notes.
-
----
-
-## 📐 System Architecture & End-to-End Workflow
+## Architecture
 
 ```mermaid
 flowchart TD
-    subgraph Ingestion ["1. Document Ingestion & Deduplication"]
-        A["User Uploads Document<br/>PDF / PPTX / DOCX / Image"] --> B["Save to Temp Disk & Compute SHA-256 Hash"]
-        B --> C{"SHA-256 Hash Exists<br/>in ChromaDB?"}
-        C -- Yes --> D["Instant Reuse of Existing Document ID<br/>Skip Re-Processing & OCR"]
-        C -- No --> E["File Validation & MIME Check"]
-    end
-
-    subgraph Extraction ["2. Multi-Format Text Extraction & OCR"]
-        E --> F["Extract Text<br/>pypdf / python-docx / python-pptx"]
-        E --> G{"Scanned PDF or Image?"}
-        G -- Yes --> H["OpenCV Preprocessing<br/>Deskewing + CLAHE Contrast"]
-        H --> I["Tesseract 5.0 OCR Engine"]
-        F --> J["Raw Text Blocks"]
-        I --> J
-    end
-
-    subgraph Normalization ["3. Normalization & Token Chunking"]
-        J --> K["Unicode NFC Normalization & Artifact Removal"]
-        K --> L["300+ Abbreviation Expansions & Entity Extraction"]
-        L --> M["Page-Aware Dynamic Token Chunking<br/>512-token chunks with page ranges"]
-    end
-
-    subgraph VectorDB ["4. Embedding & Vector Storage"]
-        M --> N["Ollama Embedding Engine<br/>nomic-embed-text 768-dim"]
-        N --> O[("ChromaDB Persistent Vector Store<br/>Cosine Similarity + Metadata")]
-    end
-
-    subgraph Retrieval ["5. Hybrid Retrieval Engine"]
-        P["User Study Query / Prompt"] --> Q["Query Vector Embedder<br/>nomic-embed-text"]
-        P --> R["BM25 Okapi Lexical Search"]
-        Q --> S["Semantic Vector Search"]
-        R --> T["Reciprocal Rank Fusion - RRF<br/>Configurable Alpha 0.0 to 1.0"]
-        S --> T
-        T --> U["Top-K Relevant Chunks with Citations"]
-    end
-
-    subgraph RAG ["6. RAG Engine & Confidence Scorer"]
-        U --> V["Prompt Builder<br/>Token Budget Enforcement & Citations"]
-        V --> W["Ollama LLM Generation<br/>qwen2.5-coder:7b"]
-        W --> X["Multi-Signal Confidence Scorer<br/>Retrieval 40% | LLM 35% | OCR 15% | Entity 10%"]
-    end
-
-    subgraph Output ["7. Interactive Study Assistant Tools"]
-        X --> Y1["Study Chat<br/>Context Q&A with Slide/Page Citations"]
-        X --> Y2["Practice Quiz Generator<br/>MCQs with Options, Answers & Explanations"]
-        X --> Y3["Executive Study Guide<br/>Chapter Summaries, Key Terms & Prompts"]
-    end
+    A[Upload document] --> B[Validate file and hash]
+    B --> C{Duplicate?}
+    C -- Yes --> D[Reuse existing doc_id]
+    C -- No --> E[Extract text / OCR]
+    E --> F[Normalize text]
+    F --> G[Chunk pages]
+    G --> H[Generate embeddings]
+    H --> I[Store in ChromaDB]
+    J[User query] --> K[Hybrid retrieval]
+    K --> L[Prompt builder]
+    L --> M[LLM answer]
+    M --> N[Confidence scoring + citations]
 ```
 
----
+## Tech Stack
 
-## 🛠️ Technology Stack
+- Backend: FastAPI, Uvicorn, Pydantic v2
+- Frontend: Streamlit
+- Vector store: ChromaDB
+- Retrieval: rank-bm25 + embedding similarity
+- Models: Ollama (`qwen2.5-coder:7b`, `nomic-embed-text`)
+- OCR: pytesseract + OpenCV + deskew
+- Tests: pytest, pytest-asyncio, httpx
 
-- **Backend API Framework**: FastAPI, Uvicorn, Pydantic v2
-- **Frontend Interface**: Streamlit (Dark Theme, Responsive Controls)
-- **Vector Database**: ChromaDB (Persistent storage, Cosine distance)
-- **LLM & Embeddings**: Ollama (`qwen2.5-coder:7b` & `nomic-embed-text`)
-- **Document Extractors**: `pypdf`, `python-docx`, `python-pptx`, `Pillow`
-- **OCR & Computer Vision**: Tesseract OCR 5.0, OpenCV (`opencv-python-headless`), `deskew`
-- **Lexical Search**: `rank-bm25`
-- **Testing & Tooling**: `pytest`, `pytest-asyncio`, `httpx`
+## Project Structure
 
----
+- `app/main.py`: FastAPI app, middleware, lifespan, health endpoint
+- `app/routers/`: API routes (`ingest`, `query`, `study`)
+- `app/services/`: extraction, chunking, embeddings, retrieval, LLM, OCR
+- `app/utils/job_queue.py`: background async queue
+- `frontend/streamlit_app.py`: Streamlit UI
+- `tests/`: unit/integration tests
 
-## ⚡ Quick Start (Windows)
+## Local Setup (Windows)
 
-Simply run **`run_app.bat`** or execute in your terminal:
+1. Create and activate virtual environment.
+2. Install Python dependencies.
+3. Install Tesseract OCR binary and ensure it is on PATH.
+4. Start Ollama and pull models.
+5. Configure environment variables.
+6. Run backend and frontend.
 
-```cmd
+```powershell
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+ollama serve
+ollama pull qwen2.5-coder:7b
+ollama pull nomic-embed-text:latest
+copy .env.example .env
+```
+
+Backend:
+
+```powershell
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Frontend:
+
+```powershell
+streamlit run frontend/streamlit_app.py
+```
+
+Or use:
+
+```powershell
 run_app.bat
 ```
 
-This script automatically:
-1. Activates the Python virtual environment (`.venv`)
-2. Launches the **FastAPI Backend** on `http://localhost:8000` (Swagger docs at `http://localhost:8000/docs`)
-3. Launches the **Streamlit Frontend UI** on `http://localhost:8501`
+## Environment Variables
 
----
+Use `.env.example` as the template.
 
-## 🔌 API Endpoint Reference
+Core production-related settings:
+- `API_KEY`: if set, protected endpoints require `X-API-Key`
+- `CORS_ALLOW_ORIGINS`: comma-separated list, for example `https://app.example.com`
+- `OLLAMA_BASE_URL`
+- `OLLAMA_LLM_MODEL`
+- `OLLAMA_EMBED_MODEL`
+- `MAX_FILE_SIZE_MB`
+- `MAX_QUEUE_SIZE`
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/v1/ingest` | Upload and ingest documents (PDF, DOCX, PPTX, PNG, JPG) with automatic deduplication. |
-| `POST` | `/api/v1/query` | Execute context-aware RAG Q&A query over uploaded materials. |
-| `POST` | `/api/v1/study/quiz` | Auto-generate multiple-choice practice quiz questions. |
-| `POST` | `/api/v1/study/guide` | Auto-generate executive study guides and chapter revision summaries. |
-| `GET` | `/api/v1/query/documents` | List all ingested study documents currently stored in vector database. |
-| `DELETE`| `/api/v1/query/documents/{doc_id}`| Delete a document and purge all associated vector chunks. |
-| `GET` | `/health` | System health probe, configuration state, and Ollama status check. |
+Frontend variables (optional):
+- `EXAM_BUDDY_API_BASE` (default: `http://localhost:8000/api/v1`)
+- `EXAM_BUDDY_API_KEY` (sent as `X-API-Key`)
 
----
+## API Endpoints
 
-## 🧪 Automated Testing
+- `POST /api/v1/ingest`: upload and ingest document
+- `POST /api/v1/query`: synchronous question-answering
+- `POST /api/v1/query/async`: queue async query (requires API key when enabled)
+- `GET /api/v1/query/jobs/{job_id}`: poll async query status
+- `GET /api/v1/query/documents`: list ingested documents
+- `DELETE /api/v1/query/documents/{doc_id}`: delete a document (requires API key when enabled)
+- `POST /api/v1/study/quiz`: generate quiz (requires API key when enabled)
+- `POST /api/v1/study/guide`: generate study guide (requires API key when enabled)
+- `GET /health`: liveness + runtime config summary
 
-Run the complete test suite using `pytest`:
+## Test Status
 
-```bash
-.venv\Scripts\activate
-pytest tests/ -v
+Run:
+
+```powershell
+pytest -q
 ```
 
-All test cases (ingestion, vector store, OCR engine, confidence scoring, text processor, and study engine) run and pass clean!
+Current repository test suite passes locally.
+
+## Production Readiness Checklist
+
+Before deployment:
+- Set a strong `API_KEY`
+- Set explicit `CORS_ALLOW_ORIGINS` (no wildcard)
+- Run behind a reverse proxy (Nginx/Caddy) with TLS
+- Keep Ollama reachable only from trusted network
+- Enable centralized logs and monitoring
+- Backup `chroma_db` persistence volume
+- Configure process manager/service restart policy
+- Add CI pipeline for tests on every push
+
+## Git Push Checklist (Today)
+
+```powershell
+git status
+git add .
+git commit -m "Production hardening: auth, CORS, queue shutdown, README updates"
+git push origin <your-branch>
+```
+
+If you are pushing to `main`, replace `<your-branch>` with `main`.

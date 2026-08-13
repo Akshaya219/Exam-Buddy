@@ -1,6 +1,4 @@
 """
-app/services/prompt_builder.py  — Prompt 5
-────────────────────────────────────────────
 RAG prompt assembly for document Q&A.
 
 Builds a structured prompt that:
@@ -8,7 +6,7 @@ Builds a structured prompt that:
   2. Injects retrieved chunk context with source attribution
   3. Appends the user's question
   4. Enforces token budget (input 2K + context 3K + output 3K = 8K)
-  5. Enables chain-of-thought for transparent reasoning
+    5. Produces clear, grounded responses
 
 Token estimation: word_count × 1.3 (GPT-style approximation).
 """
@@ -27,7 +25,7 @@ logger = logging.getLogger(__name__)
 # Prompt templates
 # ─────────────────────────────────────────────────────────────────────────────
 
-RAG_SYSTEM_PROMPT = """You are Exam Buddy, an expert AI-powered study assistant and academic tutor.
+RAG_SYSTEM_PROMPT = """You are a study assistant focused on accurate document-grounded answers.
 
 Your task is to answer the student's question accurately, clearly, and concisely using the retrieved study materials (slides, notes, textbooks) below.
 
@@ -35,9 +33,9 @@ Rules:
 - Base your answer strictly on the provided study context when answering document-specific questions.
 - Reference slide numbers or page numbers when helpful (e.g., [Slide 3] or Page 5).
 - Explain complex concepts simply with clear bullet points.
-- Think step-by-step before giving your final answer."""
+- Keep responses concise and structured."""
 
-GENERAL_SYSTEM_PROMPT = """You are Exam Buddy, an expert AI study assistant and academic tutor.
+GENERAL_SYSTEM_PROMPT = """You are a study assistant.
 
 Provide helpful, encouraging, and clear explanations for students preparing for exams or reviewing study materials."""
 

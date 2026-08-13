@@ -1,9 +1,4 @@
-"""
-app/config.py  (extended)
-─────────────────────────
-Centralised settings for the entire AntiGravity system.
-All configurable knobs live here — never hard-code values in service code.
-"""
+"""Centralized application settings."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -36,6 +31,8 @@ class Settings(BaseSettings):
     # ── Feature flags ────────────────────────────────────────────────────────
     ocr_enabled: bool = True
     log_level: str = "INFO"
+    api_key: str = ""
+    cors_allow_origins: str = "http://localhost:8501"
 
     # ── Ollama ───────────────────────────────────────────────────────────────
     ollama_base_url: str = "http://localhost:11434"
@@ -80,6 +77,10 @@ class Settings(BaseSettings):
     @property
     def abbreviations_path(self) -> Path:
         return self.data_dir / "abbreviations.json"
+
+    @property
+    def cors_allow_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_allow_origins.split(",") if o.strip()]
 
     # ── Static maps ──────────────────────────────────────────────────────────
     ALLOWED_MIME_TYPES: dict[str, str] = {

@@ -3,7 +3,7 @@ app/routers/ingest.py  (extended)
 ──────────────────────────────────
 POST /api/v1/ingest — document ingestion endpoint.
 
-Extended pipeline (on top of Prompt 1):
+Extended pipeline:
   1. Stream UploadFile → temp path
   2. Validate (size, MIME, integrity)
   3. Extract text (pypdf / python-docx / Pillow + OCR for images)
@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import List, Optional
 
 import aiofiles
-from fastapi import APIRouter, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from fastapi.responses import JSONResponse
 
 from app.config import settings
@@ -44,6 +44,7 @@ from app.services.extractor import extract_document
 from app.services.language_detector import detect_languages
 from app.services.ocr_engine import run_ocr
 from app.services.text_processor import process_text
+from app.services.security import require_api_key
 from app.services.validator import (
     CorruptedFileError,
     FileTooLargeError,
@@ -61,16 +62,6 @@ from app.utils.helpers import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ingest", tags=["Ingestion"])
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Optional API-key guard
-# ─────────────────────────────────────────────────────────────────────────────
-
-
-def _check_api_key(request: Request) -> None:
-    """API key check disabled — open upload access."""
-    return
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -117,8 +108,10 @@ async def _save_upload(upload: UploadFile, dest: Path) -> int:
         500: {"model": ErrorResponse},
     },
 )
-async def ingest_document(request: Request, file: UploadFile) -> JSONResponse:
-    _check_api_key(request)
+async def ingest_document(
+    file: UploadFile,
+    _: None = Depends(require_api_key),
+) -> JSONResponse:
 
     doc_id = generate_doc_id()
     upload_ts = utc_now()
@@ -209,7 +202,7 @@ async def ingest_document(request: Request, file: UploadFile) -> JSONResponse:
         except Exception as exc:
             logger.exception("[%s] Extraction failed: %s", doc_id, exc)
             return _error_response(status.HTTP_400_BAD_REQUEST,
-                                   "EXTRACTION_FAILED", str(exc))
+                                   "EXTRACTION_FAILED", "Failed to extract text from file.")
 
         # ── 4. OCR (for images and scanned PDFs) ──────────────────────────────
         ocr_result = None

@@ -1,1 +1,1 @@
-"""AntiGravity RAG — utils package."""
+"""Utility helpers package."""

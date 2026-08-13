@@ -1,7 +1,5 @@
 """
-app/services/study_engine.py
-─────────────────────────────
-Exam Buddy Study Engine.
+Study content generation engine.
 
 Generates:
   1. Practice Quiz (MCQs with options A/B/C/D, correct answer, & explanations)
@@ -70,7 +68,7 @@ async def generate_quiz(
         context_str = f"Target Topic / Subject: {quiz_subject}\nGenerate comprehensive, high-yield academic questions specifically covering this topic."
 
     prompt_text = (
-        f"You are Exam Buddy, an expert quiz creator and test developer.\n"
+        f"You are an expert quiz creator and test developer.\n"
         f"Generate exactly {num_questions} multiple-choice practice quiz questions at a {diff_level} difficulty level "
         f"for the subject/topic: '{quiz_subject}'.\n\n"
         f"Guidelines:\n"
@@ -137,7 +135,7 @@ async def generate_quiz(
                 options=["A. Active recall & practice testing", "B. Passive reading without self-testing", "C. Memorizing answers without understanding", "D. Skipping practice questions"],
                 correct_answer="A",
                 explanation="Active recall and self-testing enhance long-term retention and conceptual mastery.",
-                source_reference="Exam Buddy Tips",
+                source_reference="Study Tips",
             ),
         ]
         return QuizResponse(
@@ -171,7 +169,7 @@ async def generate_study_guide(
         context_str = f"Target Topic / Subject: {guide_subject}\nCreate a structured executive summary and study guide specifically covering this topic."
 
     prompt_text = (
-        f"You are Exam Buddy, an expert academic tutor.\n"
+        f"You are an expert academic tutor.\n"
         f"Create a comprehensive Study Guide for the subject/topic: '{guide_subject}'.\n\n"
         f"Context / Subject Info:\n{context_str}\n\n"
         f"Output MUST be strict JSON in this exact structure:\n"

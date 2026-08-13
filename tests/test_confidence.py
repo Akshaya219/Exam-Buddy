@@ -1,4 +1,4 @@
-"""tests/test_confidence.py — Prompt 7 unit tests."""
+"""Unit tests for confidence scoring module."""
 from __future__ import annotations
 
 import pytest
@@ -103,7 +103,7 @@ class TestComputeConfidence:
         chunks = [_chunk("irrelevant text about cooking", 0.01)]
         result = compute_confidence(
             chunks=chunks,
-            answer="⚠️ AI model unavailable.",
+            answer="Warning: AI model unavailable.",
             retrieval_mode="fallback",
             ocr_confidence=40.0,
             query="machine learning model architecture",

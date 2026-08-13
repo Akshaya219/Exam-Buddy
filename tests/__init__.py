@@ -1,1 +1,1 @@
-"""AntiGravity RAG — tests package."""
+"""RAG Study Assistant — tests package."""

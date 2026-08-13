@@ -1,15 +1,7 @@
-"""
-frontend/streamlit_app.py
-─────────────────────────
-Exam Buddy – Universal AI Study Assistant UI
-
-Modes:
-  1. 💬 Study Chat  — ChatGPT-style Q&A over lecture slides (.pptx), notes (.docx), books (.pdf)
-  2. 📝 Practice Quiz Generator — Interactive MCQs with score tracking & explanations
-  3. 📄 Study Guide Generator — Structured chapter summaries & key takeaways
-"""
+"""Streamlit UI for the RAG study assistant."""
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Dict, List, Optional
 
@@ -21,14 +13,14 @@ import streamlit as st
 # ─────────────────────────────────────────────────────────────────────────────
 
 st.set_page_config(
-    page_title="Exam Buddy — AI Study Assistant",
-    page_icon="🎓",
+    page_title="RAG Study Assistant",
+    page_icon="",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Custom CSS (Exam Buddy Dark Theme)
+# Custom CSS theme
 # ─────────────────────────────────────────────────────────────────────────────
 
 st.markdown("""
@@ -95,7 +87,7 @@ html, body, [class*="css"] {
 # ─────────────────────────────────────────────────────────────────────────────
 
 if "api_base" not in st.session_state:
-    st.session_state.api_base = "http://localhost:8000/api/v1"
+    st.session_state.api_base = os.getenv("EXAM_BUDDY_API_BASE", "http://localhost:8000/api/v1")
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "attached_docs" not in st.session_state:
@@ -112,6 +104,11 @@ def api_url(path: str) -> str:
 
 def health_url() -> str:
     return st.session_state.api_base.replace("/api/v1", "/health")
+
+
+def request_headers() -> Dict[str, str]:
+    api_key = os.getenv("EXAM_BUDDY_API_KEY") or st.secrets.get("EXAM_BUDDY_API_KEY", "")
+    return {"X-API-Key": api_key} if api_key else {}
 
 
 def sync_documents_from_server() -> None:
@@ -132,6 +129,7 @@ def process_upload(file_obj) -> bool:
         resp = requests.post(
             api_url("/ingest"),
             files={"file": (file_obj.name, file_obj.getvalue(), file_obj.type)},
+            headers=request_headers(),
             timeout=120,
         )
         if resp.status_code == 200:
@@ -142,9 +140,9 @@ def process_upload(file_obj) -> bool:
 
             preview = data.get("content_preview", "")
             if "Duplicate file reused" in preview or "Duplicate" in preview:
-                st.info(f"ℹ️ **{filename}** is already uploaded & indexed. Reusing existing document (ID: `{doc_id}`).")
+                st.info(f"{filename} is already uploaded and indexed. Reusing existing document (ID: {doc_id}).")
             else:
-                st.success(f"✅ Ingested: **{filename}** ({data.get('chunks_count', 0)} chunks)")
+                st.success(f"Ingested: {filename} ({data.get('chunks_count', 0)} chunks)")
             return True
         else:
             st.error(f"Ingest failed: {resp.text[:200]}")
@@ -162,33 +160,37 @@ sync_documents_from_server()
 # ─────────────────────────────────────────────────────────────────────────────
 
 with st.sidebar:
-    st.markdown("### 🎓 **Exam Buddy**")
-    st.caption("Universal All-Subject AI Study Assistant")
+    st.markdown("### **RAG Study Assistant**")
+    st.caption("Document question answering and study support")
 
     mode = st.radio(
         "Study Mode",
-        ["💬 Study Chat", "📝 Practice Quiz", "📄 Study Guide"],
+        ["Study Chat", "Practice Quiz", "Study Guide"],
         label_visibility="collapsed",
     )
 
     st.divider()
 
     # Active Documents List & Selection in Sidebar
-    st.markdown("#### 📄 **Study Materials**")
+    st.markdown("#### **Study Materials**")
     if st.session_state.attached_docs:
         for doc_id, filename in list(st.session_state.attached_docs.items()):
             col_name, col_del = st.columns([4, 1])
-            col_name.caption(f"📄 {filename}")
-            if col_del.button("❌", key=f"del_{doc_id}", help="Remove material"):
+            col_name.caption(filename)
+            if col_del.button("Remove", key=f"del_{doc_id}", help="Remove material"):
                 try:
-                    requests.delete(api_url(f"/query/documents/{doc_id}"), timeout=10)
+                    requests.delete(
+                        api_url(f"/query/documents/{doc_id}"),
+                        headers=request_headers(),
+                        timeout=10,
+                    )
                 except Exception:
                     pass
                 del st.session_state.attached_docs[doc_id]
                 st.rerun()
 
-        st.markdown("##### 🎯 **Target File Selection**")
-        doc_options = {"all": "📚 All Uploaded Materials"}
+        st.markdown("##### **Target File Selection**")
+        doc_options = {"all": "All Uploaded Materials"}
         doc_options.update(st.session_state.attached_docs)
 
         st.selectbox(
@@ -204,14 +206,14 @@ with st.sidebar:
     st.divider()
 
     # System Settings
-    with st.expander("⚙️ **Settings & Status**", expanded=False):
+    with st.expander("Settings and Status", expanded=False):
         try:
             h = requests.get(health_url(), timeout=2).json()
-            ollama_status = "🟢 Online" if h.get("ollama", {}).get("available") else "🔴 Offline"
+            ollama_status = "Online" if h.get("ollama", {}).get("available") else "Offline"
             st.caption(f"**Ollama:** {ollama_status}")
             st.caption(f"**LLM Model:** `{h.get('ollama',{}).get('llm_model','qwen2.5-coder:7b')}`")
         except Exception:
-            st.caption("**API Server:** 🔴 Unreachable")
+            st.caption("**API Server:** Offline")
 
         st.session_state.top_k = st.slider("Retrieval Top-K", 1, 15, st.session_state.top_k)
         st.session_state.alpha = st.slider("Hybrid Search Alpha (0=BM25, 1=Semantic)", 0.0, 1.0, st.session_state.alpha, 0.1)
@@ -233,34 +235,34 @@ def get_selected_doc_ids(override_target: Optional[str] = None) -> Optional[List
 # MODE 1: Study Chat (Conversational RAG)
 # ─────────────────────────────────────────────────────────────────────────────
 
-if mode == "💬 Study Chat":
+if mode == "Study Chat":
     selected_target = st.session_state.get("global_material_target", "all")
     if st.session_state.attached_docs:
         if selected_target == "all":
             docs_str = f"All Uploaded Materials ({len(st.session_state.attached_docs)} files)"
         else:
             docs_str = st.session_state.attached_docs.get(selected_target, selected_target)
-        st.markdown(f'<div class="doc-pill">🎯 Active Material Target: {docs_str}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="doc-pill">Active Material Target: {docs_str}</div>', unsafe_allow_html=True)
 
     if not st.session_state.messages:
-        st.markdown("<h2 style='text-align: center; margin-top: 1.5rem;'>🎓 Exam Buddy Chat</h2>", unsafe_allow_html=True)
+        st.markdown("<h2 style='text-align: center; margin-top: 1.5rem;'>Study Assistant Chat</h2>", unsafe_allow_html=True)
         st.markdown("<p style='text-align: center; color: #9ca3af;'>Ask study questions on ANY subject or attach lecture slides (.pptx), notes (.docx), or textbooks (.pdf).</p>", unsafe_allow_html=True)
         st.markdown("<br>", unsafe_allow_html=True)
 
         col1, col2 = st.columns(2)
         with col1:
-            if st.button("💡 Summarize key takeaways from my materials", use_container_width=True):
+            if st.button("Summarize key takeaways from my materials", use_container_width=True):
                 st.session_state._pending_prompt = "Summarize the key takeaways and main concepts from my study materials."
                 st.rerun()
-            if st.button("🔍 Explain core formulas & definitions", use_container_width=True):
+            if st.button("Explain core formulas and definitions", use_container_width=True):
                 st.session_state._pending_prompt = "List and explain all key formulas, equations, and core definitions."
                 st.rerun()
 
         with col2:
-            if st.button("💬 Ask a general study question", use_container_width=True):
-                st.session_state._pending_prompt = "Hello Exam Buddy! What key study strategies should I use for revision?"
+            if st.button("Ask a general study question", use_container_width=True):
+                st.session_state._pending_prompt = "What key study strategies should I use for revision?"
                 st.rerun()
-            if st.button("⚡ Find exam requirements & deadlines", use_container_width=True):
+            if st.button("Find exam requirements and deadlines", use_container_width=True):
                 st.session_state._pending_prompt = "Find any dates, deadlines, or exam requirements in the document."
                 st.rerun()
 
@@ -272,10 +274,10 @@ if mode == "💬 Study Chat":
                 meta = msg["meta"]
                 sources = meta.get("sources", [])
                 if sources:
-                    with st.expander("🔍 **Slide & Page Sources**"):
+                    with st.expander("Sources"):
                         for s in sources:
                             st.markdown(
-                                f"<span class='src-chip'>📄 {s['doc_filename']} (pages/slides {s['page_range'][0]}–{s['page_range'][1]})</span>",
+                                f"<span class='src-chip'>{s['doc_filename']} (pages/slides {s['page_range'][0]}-{s['page_range'][1]})</span>",
                                 unsafe_allow_html=True,
                             )
                             st.caption(s.get("excerpt", "")[:250] + "...")
@@ -283,8 +285,8 @@ if mode == "💬 Study Chat":
     # Attachment & Prompt Bar
     col_attach, col_status = st.columns([1, 4])
     with col_attach:
-        with st.popover("📎 Attach Material", use_container_width=True):
-            st.markdown("##### 📎 Upload Study Material")
+        with st.popover("Attach Material", use_container_width=True):
+            st.markdown("##### Upload Study Material")
             in_chat_file = st.file_uploader(
                 "PDF, PPTX, DOCX, PNG, JPG",
                 type=["pdf", "pptx", "docx", "png", "jpg", "jpeg"],
@@ -296,9 +298,9 @@ if mode == "💬 Study Chat":
 
     with col_status:
         if st.session_state.attached_docs:
-            st.caption(f"📄 **Loaded:** `{', '.join(st.session_state.attached_docs.values())}`")
+            st.caption(f"Loaded: {', '.join(st.session_state.attached_docs.values())}")
 
-    user_query = st.chat_input("Ask Exam Buddy about your slides, notes, or study topics...")
+    user_query = st.chat_input("Ask about your slides, notes, or study topics...")
 
     if getattr(st.session_state, "_pending_prompt", None):
         user_query = st.session_state._pending_prompt
@@ -310,7 +312,7 @@ if mode == "💬 Study Chat":
             st.markdown(user_query)
 
         with st.chat_message("assistant"):
-            with st.spinner("Exam Buddy is analyzing study materials..."):
+            with st.spinner("Analyzing study materials..."):
                 doc_ids = get_selected_doc_ids()
                 payload = {
                     "question": user_query,
@@ -320,7 +322,12 @@ if mode == "💬 Study Chat":
                     "stream": False,
                 }
                 try:
-                    resp = requests.post(api_url("/query"), json=payload, timeout=60)
+                    resp = requests.post(
+                        api_url("/query"),
+                        json=payload,
+                        headers=request_headers(),
+                        timeout=60,
+                    )
                     if resp.status_code == 200:
                         data = resp.json()
                         answer = data.get("answer", "No answer generated.")
@@ -328,10 +335,10 @@ if mode == "💬 Study Chat":
 
                         sources = data.get("sources", [])
                         if sources:
-                            with st.expander("🔍 **Slide & Page Sources**"):
+                            with st.expander("Sources"):
                                 for s in sources:
                                     st.markdown(
-                                        f"<span class='src-chip'>📄 {s['doc_filename']} (pages/slides {s['page_range'][0]}–{s['page_range'][1]})</span>",
+                                        f"<span class='src-chip'>{s['doc_filename']} (pages/slides {s['page_range'][0]}-{s['page_range'][1]})</span>",
                                         unsafe_allow_html=True,
                                     )
                                     st.caption(s.get("excerpt", "")[:250] + "...")
@@ -344,7 +351,7 @@ if mode == "💬 Study Chat":
                     else:
                         st.error(f"Error ({resp.status_code}): {resp.text}")
                 except requests.exceptions.Timeout:
-                    st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to respond. If Ollama is cold-starting or loading weights into VRAM, please try asking again in a few seconds!")
+                    st.warning("Request timed out: the model took longer than expected to respond. If Ollama is cold-starting, try again in a few seconds.")
                 except Exception as exc:
                     st.error(f"Request failed: {exc}")
 
@@ -353,15 +360,15 @@ if mode == "💬 Study Chat":
 # MODE 2: Practice Quiz Generator
 # ─────────────────────────────────────────────────────────────────────────────
 
-elif mode == "📝 Practice Quiz":
-    st.title("📝 Practice Quiz Generator")
+elif mode == "Practice Quiz":
+    st.title("Practice Quiz Generator")
     st.caption("Generate custom multiple-choice practice tests on ANY subject or uploaded document.")
 
     col_q1, col_q2, col_q3 = st.columns([2, 1, 1])
     with col_q1:
         quiz_source_option = st.radio(
             "Quiz Source",
-            ["🎯 Custom Subject / Topic Input", "📄 Selected Uploaded Material", "🔀 Combined"],
+            ["Custom Subject / Topic Input", "Selected Uploaded Material", "Combined"],
             index=1 if st.session_state.attached_docs else 0,
             horizontal=True,
         )
@@ -372,9 +379,9 @@ elif mode == "📝 Practice Quiz":
 
     # Document Selection for Quiz
     selected_quiz_doc_id = None
-    if quiz_source_option in ("📄 Selected Uploaded Material", "🔀 Combined"):
+    if quiz_source_option in ("Selected Uploaded Material", "Combined"):
         if st.session_state.attached_docs:
-            q_options = {"all": "📚 All Uploaded Materials"}
+            q_options = {"all": "All Uploaded Materials"}
             q_options.update(st.session_state.attached_docs)
             chosen_file_key = st.selectbox(
                 "Select specific material for quiz:",
@@ -384,16 +391,16 @@ elif mode == "📝 Practice Quiz":
             )
             selected_quiz_doc_id = None if chosen_file_key == "all" else [chosen_file_key]
         else:
-            st.warning("⚠️ No materials uploaded yet. Please attach files in sidebar or switch to Custom Subject mode.")
+            st.warning("No materials uploaded yet. Please attach files in sidebar or switch to Custom Subject mode.")
 
     quiz_topic = st.text_input(
-        "🎯 Enter Subject / Topic / Chapter for Quiz",
+        "Enter Subject / Topic / Chapter for Quiz",
         placeholder="e.g. Cell Biology, Microeconomics, World History, Data Structures, General Physics",
         help="Enter any subject or topic you want to test yourself on!",
     )
 
-    if st.button("🚀 Generate Practice Quiz", type="primary", use_container_width=True):
-        if quiz_source_option == "🎯 Custom Subject / Topic Input":
+    if st.button("Generate Practice Quiz", type="primary", use_container_width=True):
+        if quiz_source_option == "Custom Subject / Topic Input":
             doc_ids = None
         else:
             doc_ids = selected_quiz_doc_id or get_selected_doc_ids()
@@ -410,6 +417,7 @@ elif mode == "📝 Practice Quiz":
                         "topic": target_topic,
                         "difficulty": quiz_diff,
                     },
+                    headers=request_headers(),
                     timeout=60,
                 )
                 if resp.status_code == 200:
@@ -418,7 +426,7 @@ elif mode == "📝 Practice Quiz":
                 else:
                     st.error(f"Quiz generation error: {resp.text}")
             except requests.exceptions.Timeout:
-                st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to generate questions. Please try again or check if Ollama is running.")
+                st.warning("Request timed out: the model took longer than expected to generate questions. Please try again or check if Ollama is running.")
             except Exception as exc:
                 st.error(f"Failed to generate quiz: {exc}")
 
@@ -427,7 +435,7 @@ elif mode == "📝 Practice Quiz":
         st.subheader(f"Quiz: {data['topic']} ({data['total_questions']} Questions)")
 
         score = 0
-        submitted = st.button("📊 Submit & Grade Quiz", type="secondary")
+        submitted = st.button("Submit and Grade Quiz", type="secondary")
 
         for q in data["questions"]:
             with st.container():
@@ -441,11 +449,11 @@ elif mode == "📝 Practice Quiz":
                 if submitted:
                     user_letter = choice[0] if choice else ""
                     if user_letter == q["correct_answer"]:
-                        st.success(f"✅ Correct! Answer is {q['correct_answer']}")
+                        st.success(f"Correct. Answer is {q['correct_answer']}")
                         score += 1
                     else:
-                        st.error(f"❌ Incorrect. Your answer: {user_letter} | Correct: {q['correct_answer']}")
-                    st.info(f"💡 **Explanation:** {q['explanation']}")
+                        st.error(f"Incorrect. Your answer: {user_letter} | Correct: {q['correct_answer']}")
+                    st.info(f"Explanation: {q['explanation']}")
                 st.markdown("</div>", unsafe_allow_html=True)
 
         if submitted:
@@ -458,15 +466,15 @@ elif mode == "📝 Practice Quiz":
 # MODE 3: Study Guide Generator
 # ─────────────────────────────────────────────────────────────────────────────
 
-elif mode == "📄 Study Guide":
-    st.title("📄 Executive Study Guide Generator")
+elif mode == "Study Guide":
+    st.title("Executive Study Guide Generator")
     st.caption("Generate structured chapter summaries, key terminology tables, and main takeaways on any topic or document.")
 
     col_g1, col_g2 = st.columns([3, 1])
     with col_g1:
         guide_source_option = st.radio(
             "Study Guide Source",
-            ["🎯 Custom Subject / Topic Input", "📄 Selected Uploaded Material", "🔀 Combined"],
+            ["Custom Subject / Topic Input", "Selected Uploaded Material", "Combined"],
             index=1 if st.session_state.attached_docs else 0,
             horizontal=True,
         )
@@ -475,9 +483,9 @@ elif mode == "📄 Study Guide":
 
     # Document Selection for Study Guide
     selected_guide_doc_id = None
-    if guide_source_option in ("📄 Selected Uploaded Material", "🔀 Combined"):
+    if guide_source_option in ("Selected Uploaded Material", "Combined"):
         if st.session_state.attached_docs:
-            g_options = {"all": "📚 All Uploaded Materials"}
+            g_options = {"all": "All Uploaded Materials"}
             g_options.update(st.session_state.attached_docs)
             chosen_file_key = st.selectbox(
                 "Select specific material for study guide:",
@@ -487,15 +495,15 @@ elif mode == "📄 Study Guide":
             )
             selected_guide_doc_id = None if chosen_file_key == "all" else [chosen_file_key]
         else:
-            st.warning("⚠️ No materials uploaded yet. Please attach files in sidebar or switch to Custom Subject mode.")
+            st.warning("No materials uploaded yet. Please attach files in sidebar or switch to Custom Subject mode.")
 
     guide_topic = st.text_input(
-        "🎯 Enter Subject / Topic / Chapter for Study Guide",
+        "Enter Subject / Topic / Chapter for Study Guide",
         placeholder="e.g. Chapter 4: Photosynthesis, Macroeconomics, Modern World History",
     )
 
-    if st.button("📄 Generate Study Guide", type="primary", use_container_width=True):
-        if guide_source_option == "🎯 Custom Subject / Topic Input":
+    if st.button("Generate Study Guide", type="primary", use_container_width=True):
+        if guide_source_option == "Custom Subject / Topic Input":
             doc_ids = None
         else:
             doc_ids = selected_guide_doc_id or get_selected_doc_ids()
@@ -511,6 +519,7 @@ elif mode == "📄 Study Guide":
                         "topic": target_topic,
                         "difficulty": guide_diff,
                     },
+                    headers=request_headers(),
                     timeout=60,
                 )
                 if resp.status_code == 200:
@@ -518,24 +527,24 @@ elif mode == "📄 Study Guide":
                 else:
                     st.error(f"Study guide error: {resp.text}")
             except requests.exceptions.Timeout:
-                st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to synthesize the study guide. Please try again or check if Ollama is running.")
+                st.warning("Request timed out: the model took longer than expected to synthesize the study guide. Please try again or check if Ollama is running.")
             except Exception as exc:
                 st.error(f"Failed to generate study guide: {exc}")
 
     if getattr(st.session_state, "guide_data", None):
         g = st.session_state.guide_data
         st.divider()
-        st.subheader(f"📘 {g['title']}")
+        st.subheader(g['title'])
         st.markdown(f"**Summary:** {g['summary']}")
 
-        st.markdown("#### 🔑 Key Terms & Definitions")
+        st.markdown("#### Key Terms and Definitions")
         for term in g.get("key_terms", []):
             st.markdown(f"- **{term.get('term', '')}**: {term.get('definition', '')}")
 
-        st.markdown("#### 💡 Important Takeaways")
+        st.markdown("#### Important Takeaways")
         for takeaway in g.get("important_takeaways", []):
-            st.markdown(f"- ✅ {takeaway}")
+            st.markdown(f"- {takeaway}")
 
-        st.markdown("#### 📝 Recommended Discussion & Essay Prompts")
+        st.markdown("#### Recommended Discussion and Essay Prompts")
         for prompt in g.get("practice_prompts", []):
-            st.markdown(f"- ❓ {prompt}")
+            st.markdown(f"- {prompt}")

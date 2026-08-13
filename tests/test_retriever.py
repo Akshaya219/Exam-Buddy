@@ -1,4 +1,4 @@
-"""tests/test_retriever.py — Prompt 5 unit tests."""
+"""Unit tests for hybrid retriever module."""
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch

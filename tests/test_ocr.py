@@ -1,4 +1,4 @@
-"""tests/test_ocr.py — Prompt 2 unit tests."""
+"""Unit tests for OCR module."""
 from __future__ import annotations
 
 import sys

@@ -1,5 +1,5 @@
 """
-app/services/text_processor.py  — Prompt 3
+app/services/text_processor.py
 ────────────────────────────────────────────
 General-purpose text normalisation and entity extraction.
 

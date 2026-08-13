@@ -1,4 +1,4 @@
-"""tests/test_embedder.py — Prompt 4 unit tests."""
+"""Unit tests for embedding module."""
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch

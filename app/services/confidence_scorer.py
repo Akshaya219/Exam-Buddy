@@ -1,7 +1,5 @@
 """
-app/services/confidence_scorer.py  — Prompt 7
-───────────────────────────────────────────────
-Multi-signal confidence scoring for document Q&A results.
+Confidence scoring for RAG answers.
 
 Signals and weights (configurable via settings):
   - Retrieval quality  40%  — avg cosine similarity of retrieved chunks
@@ -94,8 +92,8 @@ def _llm_quality_score(answer: str, mode: str) -> float:
             base -= 15.0
             break
 
-    # Penalise if answer is just "⚠️" warning block
-    if answer.strip().startswith("⚠️"):
+    # Penalise if answer is just warning block
+    if answer.strip().lower().startswith("warning:") or answer.strip().startswith("[Warning]"):
         base = 20.0
 
     return round(max(0.0, min(100.0, base)), 1)
@@ -181,7 +179,7 @@ def compute_confidence(
     explanation = (
         f"Confidence {composite:.0f}% (±{interval}%). "
         + " | ".join(parts)
-        + (" ⚠️ Flagged for review." if flagged else "")
+        + (" [Flagged for review]" if flagged else "")
     )
 
     logger.debug("Confidence scores: ret=%.1f llm=%.1f ocr=%.1f ent=%.1f → %.1f%%",

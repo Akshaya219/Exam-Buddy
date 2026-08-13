@@ -19,6 +19,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Callable, Coroutine, Dict, Optional
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -55,13 +57,19 @@ class JobQueue:
     """
 
     def __init__(self):
-        self._queue: asyncio.Queue = asyncio.Queue(maxsize=100)
+        self._queue: asyncio.Queue = asyncio.Queue(maxsize=settings.max_queue_size)
         self._jobs: Dict[str, Job] = {}
         self._worker_task: Optional[asyncio.Task] = None
+        self._accepting_jobs: bool = True
 
     def enqueue(self, job: Job, coro: Coroutine) -> None:
         """Add a job + its coroutine to the queue."""
         self._jobs[job.job_id] = job
+        if not self._accepting_jobs:
+            job.status = JobStatus.FAILED
+            job.error = "Job queue is shutting down. Try again later."
+            logger.warning("Queue not accepting jobs — rejected job '%s'.", job.job_id)
+            return
         try:
             self._queue.put_nowait((job.job_id, coro))
         except asyncio.QueueFull:
@@ -75,16 +83,31 @@ class JobQueue:
     def all_jobs(self) -> Dict[str, Job]:
         return dict(self._jobs)
 
+    def queue_size(self) -> int:
+        return self._queue.qsize()
+
     def start_worker(self) -> None:
         """Start the background drain task (call once from lifespan)."""
+        self._accepting_jobs = True
         if self._worker_task is None or self._worker_task.done():
             self._worker_task = asyncio.create_task(self._drain())
             logger.info("Job queue worker started.")
 
-    def stop_worker(self) -> None:
+    async def stop_worker(self, timeout_seconds: float = 10.0) -> None:
+        self._accepting_jobs = False
         if self._worker_task and not self._worker_task.done():
-            self._worker_task.cancel()
-            logger.info("Job queue worker stopped.")
+            try:
+                await asyncio.wait_for(self._queue.join(), timeout=timeout_seconds)
+            except asyncio.TimeoutError:
+                for job in self._jobs.values():
+                    if job.status in (JobStatus.QUEUED, JobStatus.PROCESSING):
+                        job.status = JobStatus.FAILED
+                        job.error = "Job interrupted during shutdown."
+                        if job.completed_at is None:
+                            job.completed_at = datetime.now(tz=timezone.utc)
+            finally:
+                self._worker_task.cancel()
+                logger.info("Job queue worker stopped.")
 
     async def _drain(self) -> None:
         """Continuously pull jobs from the queue and execute them."""

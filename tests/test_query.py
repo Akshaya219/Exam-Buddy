@@ -1,4 +1,4 @@
-"""tests/test_query.py — Prompt 8 integration tests for POST /api/v1/query."""
+"""Integration tests for POST /api/v1/query."""
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
@@ -12,7 +12,7 @@ def _mock_chunk():
     return RetrievedChunk(
         chunk_id="c_test_01",
         doc_id="doc_test",
-        text="AntiGravity is a RAG document Q&A system that uses Llama 3.1.",
+        text="This is a RAG document Q&A system that uses a local language model.",
         similarity=0.92,
         page_range=(1, 1),
         doc_filename="test_doc.pdf",
@@ -24,10 +24,10 @@ class TestQueryEndpoint:
     async def test_query_returns_200_with_mocks(self, client, mock_chroma, mock_llm):
         with patch("app.routers.query.retrieve_chunks",
                    new=AsyncMock(return_value=[_mock_chunk()])), \
-             patch("app.services.embedder.is_ollama_available", return_value=False):
+             patch("app.routers.query.is_ollama_available_async", new=AsyncMock(return_value=False)):
 
             resp = await client.post("/api/v1/query", json={
-                "question": "What is AntiGravity?",
+                "question": "What is this system?",
                 "top_k": 3,
                 "alpha": 0.5,
                 "stream": False,
@@ -42,7 +42,7 @@ class TestQueryEndpoint:
     async def test_query_response_has_required_fields(self, client, mock_chroma, mock_llm):
         with patch("app.routers.query.retrieve_chunks",
                    new=AsyncMock(return_value=[_mock_chunk()])), \
-             patch("app.services.embedder.is_ollama_available", return_value=False):
+             patch("app.routers.query.is_ollama_available_async", new=AsyncMock(return_value=False)):
 
             resp = await client.post("/api/v1/query", json={
                 "question": "Summarise the document."
@@ -60,7 +60,7 @@ class TestQueryEndpoint:
         """When no chunks found, answer is still returned (fallback mode)."""
         with patch("app.routers.query.retrieve_chunks",
                    new=AsyncMock(return_value=[])), \
-             patch("app.services.embedder.is_ollama_available", return_value=False):
+             patch("app.routers.query.is_ollama_available_async", new=AsyncMock(return_value=False)):
 
             resp = await client.post("/api/v1/query", json={
                 "question": "What documents do you have?"
@@ -95,7 +95,7 @@ class TestDocumentEndpoints:
     async def test_metrics_returns_200(self, client):
         with patch("app.routers.query.list_documents", new=AsyncMock(return_value=[])), \
              patch("app.routers.query.collection_size", new=AsyncMock(return_value=0)), \
-             patch("app.services.embedder.is_ollama_available", return_value=False):
+             patch("app.routers.query.is_ollama_available_async", new=AsyncMock(return_value=False)):
             resp = await client.get("/api/v1/query/metrics")
         assert resp.status_code == 200
         data = resp.json()
@@ -107,7 +107,7 @@ class TestJobQueue:
     async def test_async_query_returns_job_id(self, client, mock_chroma, mock_llm):
         with patch("app.routers.query.retrieve_chunks",
                    new=AsyncMock(return_value=[])), \
-             patch("app.services.embedder.is_ollama_available", return_value=False):
+             patch("app.routers.query.is_ollama_available_async", new=AsyncMock(return_value=False)):
 
             resp = await client.post("/api/v1/query/async", json={
                 "question": "What is in the document?"

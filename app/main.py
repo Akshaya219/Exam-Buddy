@@ -1,13 +1,4 @@
-"""
-app/main.py  (extended)
-────────────────────────
-FastAPI application entry point — AntiGravity RAG Document Q&A System.
-
-New in this version:
-  - Query router registered at /api/v1/query
-  - Job queue worker started in lifespan
-  - VRAM / Ollama health info in /health response
-"""
+"""FastAPI application entry point for the RAG study assistant."""
 from __future__ import annotations
 
 import logging
@@ -20,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.routers import ingest, query as query_router, study as study_router
-from app.services.embedder import is_ollama_available
+from app.services.embedder import is_ollama_available, is_ollama_available_async
 from app.services.validator import CorruptedFileError, FileTooLargeError, UnsupportedFormatError
 from app.utils.job_queue import job_queue
 
@@ -53,8 +44,8 @@ async def lifespan(app: FastAPI):
 
     ollama_ok = is_ollama_available()
     logger.info(
-        "AI Buddy RAG started | Ollama: %s | temp=%s | chroma=%s",
-        "✓ online" if ollama_ok else "✗ offline (degraded mode)",
+        "RAG service started | Ollama: %s | temp=%s | chroma=%s",
+        "online" if ollama_ok else "offline (degraded mode)",
         settings.upload_temp_dir,
         settings.chroma_db_dir,
     )
@@ -70,8 +61,8 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    job_queue.stop_worker()
-    logger.info("AI Buddy RAG shutting down.")
+    await job_queue.stop_worker()
+    logger.info("RAG service shutting down.")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -80,9 +71,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="AI Buddy — Conversational AI & RAG Document Chat",
+    title="RAG Study Assistant API",
     description=(
-        "Chat with AI Buddy or upload PDF / DOCX / PNG / JPG documents "
+        "Upload PDF / DOCX / PNG / JPG documents "
         "for instant context-aware document Q&A."
     ),
     version="2.0.0",
@@ -93,9 +84,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_allow_origins_list or ["http://localhost:8501"],
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["*"],
+    allow_headers=["content-type", "x-api-key", "authorization"],
 )
 
 
@@ -146,11 +137,11 @@ app.include_router(study_router.router, prefix="/api/v1")
 
 @app.get("/health", tags=["Health"], summary="System liveness probe")
 async def health_check() -> dict:
-    ollama_ok = is_ollama_available()
+    ollama_ok = await is_ollama_available_async()
     return {
         "status": "ok",
         "version": app.version,
-        "service": "Exam Buddy — AI-Powered Study Assistant",
+        "service": "RAG Study Assistant",
         "timestamp": datetime.now(tz=timezone.utc).isoformat(),
         "ollama": {
             "available": ollama_ok,
