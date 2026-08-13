@@ -1,0 +1,27 @@
+# Environment files (secret keys)
+.env
+*.env
+
+# Python Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python byte-code & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local databases & uploads storage
+chroma_db/
+tmp_uploads/
+chunks/
+data/*.db
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
