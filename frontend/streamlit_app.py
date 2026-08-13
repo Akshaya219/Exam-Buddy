@@ -4,15 +4,12 @@ frontend/streamlit_app.py
 Exam Buddy – Universal AI Study Assistant UI
 
 Modes:
-  1. 💬 Study Chat — ChatGPT-style Q&A over lecture slides (.pptx), notes (.docx), books (.pdf)
+  1. 💬 Study Chat  — ChatGPT-style Q&A over lecture slides (.pptx), notes (.docx), books (.pdf)
   2. 📝 Practice Quiz Generator — Interactive MCQs with score tracking & explanations
-  3. 🎴 Flashcard Deck — Concept / Definition flip cards for active recall
-  4. 📄 Study Guide Generator — Structured chapter summaries & key takeaways
+  3. 📄 Study Guide Generator — Structured chapter summaries & key takeaways
 """
 from __future__ import annotations
 
-import io
-import json
 import time
 from typing import Any, Dict, List, Optional
 
@@ -50,39 +47,6 @@ html, body, [class*="css"] {
 [data-testid="stSidebar"] {
     background-color: #171721;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-/* Flashcard styling */
-.flashcard-box {
-    background: linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%);
-    border: 1px solid #7c3aed;
-    border-radius: 16px;
-    padding: 2rem;
-    text-align: center;
-    min-height: 180px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    box-shadow: 0 8px 24px rgba(124, 58, 237, 0.15);
-    margin-bottom: 1rem;
-}
-.flashcard-category {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 1px;
-    color: #a78bfa;
-    margin-bottom: 0.5rem;
-}
-.flashcard-title {
-    font-size: 1.3rem;
-    font-weight: 700;
-    color: #ffffff;
-}
-.flashcard-desc {
-    font-size: 0.95rem;
-    color: #cbd5e1;
-    line-height: 1.5;
 }
 
 /* Quiz Card */
@@ -175,7 +139,7 @@ def process_upload(file_obj) -> bool:
             doc_id = data["doc_id"]
             filename = data["original_filename"]
             st.session_state.attached_docs[doc_id] = filename
-            
+
             preview = data.get("content_preview", "")
             if "Duplicate file reused" in preview or "Duplicate" in preview:
                 st.info(f"ℹ️ **{filename}** is already uploaded & indexed. Reusing existing document (ID: `{doc_id}`).")
@@ -203,7 +167,7 @@ with st.sidebar:
 
     mode = st.radio(
         "Study Mode",
-        ["💬 Study Chat", "📝 Practice Quiz", "🎴 Flashcards", "📄 Study Guide"],
+        ["💬 Study Chat", "📝 Practice Quiz", "📄 Study Guide"],
         label_visibility="collapsed",
     )
 
@@ -437,26 +401,26 @@ elif mode == "📝 Practice Quiz":
         target_topic = quiz_topic.strip() if quiz_topic else ("General Study Topics" if not doc_ids else None)
 
         with st.spinner("Creating custom practice questions & answer explanations..."):
-                try:
-                    resp = requests.post(
-                        api_url("/study/quiz"),
-                        json={
-                            "doc_ids": doc_ids,
-                            "num_questions": num_q,
-                            "topic": target_topic,
-                            "difficulty": quiz_diff,
-                        },
-                        timeout=60,
-                    )
-                    if resp.status_code == 200:
-                        st.session_state.quiz_data = resp.json()
-                        st.session_state.quiz_answers = {}
-                    else:
-                        st.error(f"Quiz generation error: {resp.text}")
-                except requests.exceptions.Timeout:
-                    st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to generate questions. Please try again or check if Ollama is running.")
-                except Exception as exc:
-                    st.error(f"Failed to generate quiz: {exc}")
+            try:
+                resp = requests.post(
+                    api_url("/study/quiz"),
+                    json={
+                        "doc_ids": doc_ids,
+                        "num_questions": num_q,
+                        "topic": target_topic,
+                        "difficulty": quiz_diff,
+                    },
+                    timeout=60,
+                )
+                if resp.status_code == 200:
+                    st.session_state.quiz_data = resp.json()
+                    st.session_state.quiz_answers = {}
+                else:
+                    st.error(f"Quiz generation error: {resp.text}")
+            except requests.exceptions.Timeout:
+                st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to generate questions. Please try again or check if Ollama is running.")
+            except Exception as exc:
+                st.error(f"Failed to generate quiz: {exc}")
 
     if getattr(st.session_state, "quiz_data", None):
         data = st.session_state.quiz_data
@@ -491,126 +455,7 @@ elif mode == "📝 Practice Quiz":
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# MODE 3: Interactive Flashcards
-# ─────────────────────────────────────────────────────────────────────────────
-
-elif mode == "🎴 Flashcards":
-    st.title("🎴 Interactive Flashcard Deck")
-    st.caption("Master key concepts, definitions, and formulas with AI-generated flip cards on any topic or document.")
-
-    col_f1, col_f2, col_f3 = st.columns([2, 1, 1])
-    with col_f1:
-        flash_source_option = st.radio(
-            "Flashcard Source",
-            ["🎯 Custom Subject / Topic Input", "📄 Selected Uploaded Material", "🔀 Combined"],
-            index=1 if st.session_state.attached_docs else 0,
-            horizontal=True,
-        )
-    with col_f2:
-        num_cards = st.number_input("Number of Cards", min_value=3, max_value=20, value=8)
-    with col_f3:
-        flash_diff = st.selectbox("Difficulty", ["Easy", "Medium", "Hard"], index=1, key="flash_diff")
-
-    # Document Selection for Flashcards
-    selected_flash_doc_id = None
-    if flash_source_option in ("📄 Selected Uploaded Material", "🔀 Combined"):
-        if st.session_state.attached_docs:
-            f_options = {"all": "📚 All Uploaded Materials"}
-            f_options.update(st.session_state.attached_docs)
-            chosen_file_key = st.selectbox(
-                "Select specific material for flashcards:",
-                options=list(f_options.keys()),
-                format_func=lambda k: f_options[k],
-                key="flash_specific_doc",
-            )
-            selected_flash_doc_id = None if chosen_file_key == "all" else [chosen_file_key]
-        else:
-            st.warning("⚠️ No materials uploaded yet. Please attach files in sidebar or switch to Custom Subject mode.")
-
-    flash_topic = st.text_input(
-        "🎯 Enter Subject / Topic for Flashcards",
-        placeholder="e.g. Organic Chemistry, Key Vocabulary, Cell Biology, Microeconomics",
-    )
-
-    if st.button("🎴 Create Flashcard Deck", type="primary", use_container_width=True):
-        if flash_source_option == "🎯 Custom Subject / Topic Input":
-            doc_ids = None
-        else:
-            doc_ids = selected_flash_doc_id or get_selected_doc_ids()
-
-        target_topic = flash_topic.strip() if flash_topic else ("Key Concepts" if not doc_ids else None)
-
-        with st.spinner("Generating custom flashcard deck..."):
-                try:
-                    resp = requests.post(
-                        api_url("/study/flashcards"),
-                        json={
-                            "doc_ids": doc_ids,
-                            "num_cards": num_cards,
-                            "topic": target_topic,
-                            "difficulty": flash_diff,
-                        },
-                        timeout=60,
-                    )
-                    if resp.status_code == 200:
-                        st.session_state.flashcards_data = resp.json()
-                        st.session_state.card_idx = 0
-                        st.session_state.show_back = False
-                    else:
-                        st.error(f"Flashcard error: {resp.text}")
-                except requests.exceptions.Timeout:
-                    st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to generate flashcards. Please try again or check if Ollama is running.")
-                except Exception as exc:
-                    st.error(f"Failed to generate flashcards: {exc}")
-
-    if getattr(st.session_state, "flashcards_data", None):
-        cards = st.session_state.flashcards_data["cards"]
-        idx = st.session_state.get("card_idx", 0)
-        show_back = st.session_state.get("show_back", False)
-
-        current = cards[idx]
-
-        st.caption(f"Card {idx + 1} of {len(cards)} — Category: {current.get('category', 'General')}")
-
-        # Render Flashcard
-        if not show_back:
-            st.markdown(
-                f'<div class="flashcard-box">'
-                f'<p class="flashcard-category">CONCEPT / QUESTION</p>'
-                f'<p class="flashcard-title">{current["concept"]}</p>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-        else:
-            st.markdown(
-                f'<div class="flashcard-box" style="border-color:#10b981;">'
-                f'<p class="flashcard-category" style="color:#34d399;">DEFINITION / ANSWER</p>'
-                f'<p class="flashcard-desc">{current["definition"]}</p>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-
-        col_prev, col_flip, col_next = st.columns([1, 2, 1])
-        with col_prev:
-            if st.button("⬅️ Previous", disabled=(idx == 0), use_container_width=True):
-                st.session_state.card_idx -= 1
-                st.session_state.show_back = False
-                st.rerun()
-
-        with col_flip:
-            if st.button("🔄 Flip Card", use_container_width=True, type="primary"):
-                st.session_state.show_back = not show_back
-                st.rerun()
-
-        with col_next:
-            if st.button("Next ➡️", disabled=(idx == len(cards) - 1), use_container_width=True):
-                st.session_state.card_idx += 1
-                st.session_state.show_back = False
-                st.rerun()
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# MODE 4: Study Guide Generator
+# MODE 3: Study Guide Generator
 # ─────────────────────────────────────────────────────────────────────────────
 
 elif mode == "📄 Study Guide":
@@ -658,24 +503,24 @@ elif mode == "📄 Study Guide":
         target_topic = guide_topic.strip() if guide_topic else ("Revision Guide" if not doc_ids else None)
 
         with st.spinner("Synthesizing study guide..."):
-                try:
-                    resp = requests.post(
-                        api_url("/study/guide"),
-                        json={
-                            "doc_ids": doc_ids,
-                            "topic": target_topic,
-                            "difficulty": guide_diff,
-                        },
-                        timeout=60,
-                    )
-                    if resp.status_code == 200:
-                        st.session_state.guide_data = resp.json()
-                    else:
-                        st.error(f"Study guide error: {resp.text}")
-                except requests.exceptions.Timeout:
-                    st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to synthesize the study guide. Please try again or check if Ollama is running.")
-                except Exception as exc:
-                    st.error(f"Failed to generate study guide: {exc}")
+            try:
+                resp = requests.post(
+                    api_url("/study/guide"),
+                    json={
+                        "doc_ids": doc_ids,
+                        "topic": target_topic,
+                        "difficulty": guide_diff,
+                    },
+                    timeout=60,
+                )
+                if resp.status_code == 200:
+                    st.session_state.guide_data = resp.json()
+                else:
+                    st.error(f"Study guide error: {resp.text}")
+            except requests.exceptions.Timeout:
+                st.warning("⏱️ **Request Timed Out**: The LLM model took longer than expected to synthesize the study guide. Please try again or check if Ollama is running.")
+            except Exception as exc:
+                st.error(f"Failed to generate study guide: {exc}")
 
     if getattr(st.session_state, "guide_data", None):
         g = st.session_state.guide_data

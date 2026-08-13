@@ -5,14 +5,14 @@ Exam Buddy Study Engine.
 
 Generates:
   1. Practice Quiz (MCQs with options A/B/C/D, correct answer, & explanations)
-  2. Concept Flashcards (Front concept / Back definition)
-  3. Executive Study Guide (Summary, Key Terms, Important Takeaways, Practice Prompts)
+  2. Executive Study Guide (Summary, Key Terms, Important Takeaways, Practice Prompts)
 
 Uses RAG chunks retrieved from ChromaDB + Ollama generation (with JSON extraction).
 Includes robust JSON parsing & offline fallback logic.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -20,8 +20,6 @@ from typing import Any, Dict, List, Optional
 
 from app.config import settings
 from app.models.schemas import (
-    Flashcard,
-    FlashcardResponse,
     QuizQuestion,
     QuizResponse,
     StudyGuideResponse,
@@ -150,86 +148,6 @@ async def generate_quiz(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Flashcard Generator
-# ─────────────────────────────────────────────────────────────────────────────
-
-
-async def generate_flashcards(
-    doc_ids: Optional[List[str]] = None,
-    num_cards: int = 8,
-    topic: Optional[str] = None,
-    difficulty: Optional[str] = "Medium",
-) -> FlashcardResponse:
-    """Generate concept-definition flashcard deck for a topic or uploaded materials."""
-    chunks: List[RetrievedChunk] = []
-    if doc_ids:
-        query = topic or "key terms definitions terminology vocabulary important concepts"
-        chunks = await retrieve_chunks(query=query, k=10, filter_doc_ids=doc_ids)
-
-    flash_subject = topic.strip() if topic else "Key Terms & Concepts"
-
-    if chunks:
-        context_str = f"Target Topic / Subject: {flash_subject}\n\nStudy Material Excerpts:\n" + "\n\n".join([f"[Source {i+1}]: {c.text[:400]}" for i, c in enumerate(chunks[:5])])
-    else:
-        context_str = f"Target Topic / Subject: {flash_subject}\nGenerate key definitions and core terminology specifically for this topic."
-
-    prompt_text = (
-        f"You are Exam Buddy, an expert study assistant.\n"
-        f"Create exactly {num_cards} flashcards for the subject/topic: '{flash_subject}'.\n\n"
-        f"Context / Subject Info:\n{context_str}\n\n"
-        f"Output MUST be strict JSON in this exact structure:\n"
-        f"{{\n"
-        f'  "topic": "{flash_subject}",\n'
-        f'  "cards": [\n'
-        f'    {{\n'
-        f'      "id": 1,\n'
-        f'      "concept": "Concept or Question",\n'
-        f'      "definition": "Clear concise explanation or definition",\n'
-        f'      "category": "Key Concept"\n'
-        f'    }}\n'
-        f'  ]\n'
-        f"}}\n"
-        f"Return ONLY valid JSON."
-    )
-
-    try:
-        import ollama
-        client = ollama.AsyncClient(host=settings.ollama_base_url)
-        model = await _resolve_model(client)
-
-        resp = await asyncio.wait_for(
-            client.chat(
-                model=model,
-                messages=[{"role": "user", "content": prompt_text}],
-                options={"temperature": 0.3},
-            ),
-            timeout=settings.ollama_timeout_seconds,
-        )
-        content = _clean_json_str(resp.get("message", {}).get("content", ""))
-        parsed = json.loads(content)
-
-        cards = [Flashcard(**c) for c in parsed.get("cards", [])]
-        return FlashcardResponse(
-            topic=parsed.get("topic", flash_subject),
-            cards=cards,
-            total_cards=len(cards),
-        )
-
-    except Exception as exc:
-        logger.warning("Flashcard LLM error (%s) — returning template fallback.", exc)
-        fallback_cards = [
-            Flashcard(id=1, concept=f"{flash_subject} Core Principle", definition=f"The fundamental concept underlying {flash_subject}.", category="Foundation"),
-            Flashcard(id=2, concept="Active Recall", definition="Learning method involving testing your memory of a concept rather than passively reading.", category="Study Methods"),
-            Flashcard(id=3, concept="Spaced Repetition", definition="Technique of reviewing information at increasing intervals to consolidate long-term memory.", category="Study Methods"),
-        ]
-        return FlashcardResponse(
-            topic=flash_subject,
-            cards=fallback_cards,
-            total_cards=len(fallback_cards),
-        )
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Study Guide Generator
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -295,7 +213,7 @@ async def generate_study_guide(
                 {"term": "Critical Analysis", "definition": "The objective evaluation and synthesis of concepts, facts, evidence, and arguments."},
             ],
             important_takeaways=[
-                "Review key definitions and flashcards before attempting practice quizzes.",
+                "Review key definitions before attempting practice quizzes.",
                 "Ensure understanding of core formulas and relationships.",
             ],
             practice_prompts=[

@@ -52,15 +52,6 @@ class TestStudyEngine:
         assert quiz.total_questions >= 1
         assert len(quiz.questions) >= 1
 
-    async def test_generate_flashcards_fallback(self):
-        from app.services.study_engine import generate_flashcards
-
-        with patch("app.services.study_engine.retrieve_chunks", new=AsyncMock(return_value=[])):
-            deck = await generate_flashcards(topic="Database Systems", num_cards=3)
-
-        assert deck.total_cards >= 1
-        assert len(deck.cards) >= 1
-
     async def test_generate_study_guide_fallback(self):
         from app.services.study_engine import generate_study_guide
 
@@ -78,13 +69,6 @@ class TestStudyRouter:
         assert resp.status_code == 200
         data = resp.json()
         assert "questions" in data
-
-    async def test_flashcards_endpoint(self, client):
-        with patch("app.services.study_engine.retrieve_chunks", new=AsyncMock(return_value=[])):
-            resp = await client.post("/api/v1/study/flashcards", json={"topic": "Physics", "num_cards": 4})
-        assert resp.status_code == 200
-        data = resp.json()
-        assert "cards" in data
 
     async def test_study_guide_endpoint(self, client):
         with patch("app.services.study_engine.retrieve_chunks", new=AsyncMock(return_value=[])):

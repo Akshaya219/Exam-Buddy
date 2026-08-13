@@ -1,16 +1,17 @@
 """
-app/models/schemas.py  (extended)
-──────────────────────────────────
-Pydantic v2 models for the full AntiGravity system.
+app/models/schemas.py
+──────────────────────
+Pydantic v2 models for the full Exam Buddy RAG system.
 
 Sections:
   - Enumerations
-  - Ingestion models (Prompt 1)
-  - Q&A / Query models (Prompts 5-7)
-  - Job status models (Prompt 8)
+  - Ingestion models
+  - Q&A / Query models
+  - Job status models
   - Document listing
   - Metrics
   - Error models
+  - Study feature models (Quiz, Study Guide)
 """
 from __future__ import annotations
 
@@ -55,7 +56,7 @@ class RetrievalMode(str, Enum):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Ingestion models (Prompt 1 — unchanged)
+# Ingestion models
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -251,7 +252,7 @@ class QuizQuestion(BaseModel):
     id: int
     question: str
     options: List[str]  # ["A. ...", "B. ...", "C. ...", "D. ..."]
-    correct_answer: str # "A", "B", "C", or "D"
+    correct_answer: str  # "A", "B", "C", or "D"
     explanation: str
     source_reference: Optional[str] = None
 
@@ -269,26 +270,6 @@ class QuizResponse(BaseModel):
     total_questions: int
 
 
-class Flashcard(BaseModel):
-    id: int
-    concept: str
-    definition: str
-    category: Optional[str] = "General"
-
-
-class FlashcardRequest(BaseModel):
-    doc_ids: Optional[List[str]] = None
-    num_cards: int = Field(default=8, ge=1, le=30)
-    topic: Optional[str] = None
-    difficulty: Optional[str] = Field(default="Medium", description="Easy, Medium, or Hard")
-
-
-class FlashcardResponse(BaseModel):
-    topic: str
-    cards: List[Flashcard]
-    total_cards: int
-
-
 class StudyGuideRequest(BaseModel):
     doc_ids: Optional[List[str]] = None
     topic: Optional[str] = None
@@ -301,4 +282,3 @@ class StudyGuideResponse(BaseModel):
     key_terms: List[Dict[str, str]]
     important_takeaways: List[str]
     practice_prompts: List[str]
-

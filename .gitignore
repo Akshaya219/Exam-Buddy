@@ -14,11 +14,12 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Local databases & uploads storage
+# Local databases, uploads storage, & scratch files
 chroma_db/
 tmp_uploads/
 chunks/
 data/*.db
+scratch/
 
 # IDE & OS files
 .vscode/
