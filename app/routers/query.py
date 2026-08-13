@@ -52,13 +52,38 @@ router = APIRouter(prefix="/query", tags=["Q&A"])
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _build_search_query(req: QueryRequest) -> str:
+    """Build search query incorporating recent conversation context for ambiguous follow-up questions."""
+    if not req.chat_history:
+        return req.question
+
+    q_lower = req.question.lower()
+    pronouns = {"it", "its", "they", "them", "this", "that", "these", "those", "he", "she", "his", "her", "above", "previous", "former", "latter"}
+    words = set(q_lower.split())
+    is_follow_up = bool(words & pronouns) or len(words) < 6
+
+    if not is_follow_up:
+        return req.question
+
+    history_snippets = []
+    for msg in reversed(req.chat_history[-4:]):
+        content = getattr(msg, "content", None) or (msg.get("content") if isinstance(msg, dict) else "")
+        if content:
+            history_snippets.append(content[:120].strip())
+
+    if history_snippets:
+        return " ".join(reversed(history_snippets)) + " " + req.question
+    return req.question
+
+
 async def _run_rag_pipeline(req: QueryRequest) -> dict:
     """Execute the full RAG pipeline and return a serialisable dict."""
     t_start = __import__("time").monotonic()
 
     # ── 1. Hybrid retrieval ───────────────────────────────────────────────────
+    search_query = _build_search_query(req)
     chunks = await retrieve_chunks(
-        query=req.question,
+        query=search_query,
         k=req.top_k,
         filter_doc_ids=req.doc_ids,
         alpha=req.alpha,
@@ -78,7 +103,7 @@ async def _run_rag_pipeline(req: QueryRequest) -> dict:
         mode_str = "hybrid"
 
     # ── 3. Build RAG prompt ───────────────────────────────────────────────────
-    prompt = build_qa_prompt(req.question, chunks)
+    prompt = build_qa_prompt(req.question, chunks, chat_history=req.chat_history)
 
     # ── 4. Generate answer ────────────────────────────────────────────────────
     llm_resp = await generate_answer(prompt, chunks)
@@ -147,9 +172,10 @@ async def query_documents(
         return JSONResponse(content=result)
 
     # ── Streaming SSE path ────────────────────────────────────────────────────
-    chunks = await retrieve_chunks(query=req.question, k=req.top_k,
+    search_query = _build_search_query(req)
+    chunks = await retrieve_chunks(query=search_query, k=req.top_k,
                                    filter_doc_ids=req.doc_ids, alpha=req.alpha)
-    prompt = build_qa_prompt(req.question, chunks)
+    prompt = build_qa_prompt(req.question, chunks, chat_history=req.chat_history)
 
     async def _sse_generator():
         async for token in stream_answer(prompt):

@@ -111,6 +111,11 @@ class IngestionResponse(BaseModel):
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+class ChatMessage(BaseModel):
+    role: str = Field(description="Message role: 'user' or 'assistant'")
+    content: str = Field(description="Message text content")
+
+
 class QueryRequest(BaseModel):
     """POST /api/v1/query body."""
     question: str = Field(min_length=1, max_length=2000, description="Natural-language question.")
@@ -124,6 +129,10 @@ class QueryRequest(BaseModel):
         description="Retrieval blend: 0=BM25-only, 1=semantic-only.",
     )
     stream: bool = Field(default=False, description="Return streaming SSE response.")
+    chat_history: Optional[List[ChatMessage]] = Field(
+        default=None,
+        description="Past conversation turns to provide context for follow-up questions.",
+    )
 
 
 class RetrievedSource(BaseModel):

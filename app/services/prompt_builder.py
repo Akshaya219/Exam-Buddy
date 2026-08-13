@@ -84,9 +84,10 @@ def build_qa_prompt(
     question: str,
     retrieved_chunks: List[RetrievedChunk],
     max_context_tokens: int = None,
+    chat_history: Optional[List[Any]] = None,
 ) -> BuiltPrompt:
     """
-    Assemble the full RAG prompt for Llama 3.1.
+    Assemble the full RAG prompt for Llama 3.1 / Qwen 2.5.
 
     Parameters
     ----------
@@ -97,6 +98,8 @@ def build_qa_prompt(
     max_context_tokens:
         Maximum tokens to use for the context section.
         Defaults to ``settings.max_context_tokens``.
+    chat_history:
+        Optional previous conversation turns for multi-turn conversational context.
     """
     max_ctx = max_context_tokens or settings.max_context_tokens
 
@@ -128,20 +131,35 @@ def build_qa_prompt(
         context_parts.append(chunk_text)
         tokens_used += chunk_tokens
 
+    # Format chat history if provided
+    history_text = ""
+    if chat_history:
+        # Take last 6 messages (3 conversation turns) for budget efficiency
+        recent_history = chat_history[-6:]
+        formatted_turns = []
+        for msg in recent_history:
+            role = getattr(msg, "role", None) or (msg.get("role") if isinstance(msg, dict) else "user")
+            content = getattr(msg, "content", None) or (msg.get("content") if isinstance(msg, dict) else "")
+            if role and content:
+                formatted_turns.append(f"{role.capitalize()}: {content}")
+        if formatted_turns:
+            history_text = "=== PREVIOUS CONVERSATION HISTORY ===\n" + "\n".join(formatted_turns) + "\n=== END OF CONVERSATION HISTORY ===\n\n"
+
     if context_parts:
         system_prompt = RAG_SYSTEM_PROMPT
         context_body = "\n\n".join(context_parts)
         user_message = (
+            f"{history_text}"
             f"{_CONTEXT_HEADER}\n\n"
             f"{context_body}\n\n"
             f"{_CONTEXT_FOOTER}\n\n"
             f"{_QUESTION_HEADER}\n"
             f"{question}\n\n"
-            "Please answer the question based on the excerpts above."
+            "Please answer the question based on the excerpts and conversation history above."
         )
     else:
         system_prompt = GENERAL_SYSTEM_PROMPT
-        user_message = question
+        user_message = f"{history_text}{question}" if history_text else question
 
     total_tokens = _estimate_tokens(system_prompt) + _estimate_tokens(user_message)
 

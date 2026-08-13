@@ -1,12 +1,52 @@
 """Streamlit UI for the RAG study assistant."""
 from __future__ import annotations
 
+import json
 import os
 import time
 from typing import Any, Dict, List, Optional
 
 import requests
 import streamlit as st
+
+# ─────────────────────────────────────────────────────────────────────────────
+# History Persistence Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+HISTORY_FILE = os.path.join("data", "chat_history.json")
+
+
+def load_persistent_history() -> List[Dict[str, Any]]:
+    if os.path.exists(HISTORY_FILE):
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+    return []
+
+
+def save_persistent_history(messages: List[Dict[str, Any]]) -> None:
+    try:
+        os.makedirs("data", exist_ok=True)
+        cleaned = [
+            {"role": m.get("role"), "content": m.get("content")}
+            for m in messages
+            if m.get("role") in ("user", "assistant")
+        ]
+        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(cleaned, f, indent=2)
+    except Exception:
+        pass
+
+
+def clear_persistent_history() -> None:
+    try:
+        if os.path.exists(HISTORY_FILE):
+            os.remove(HISTORY_FILE)
+    except Exception:
+        pass
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Streamlit Page Config
@@ -89,7 +129,7 @@ html, body, [class*="css"] {
 if "api_base" not in st.session_state:
     st.session_state.api_base = os.getenv("EXAM_BUDDY_API_BASE", "http://localhost:8000/api/v1")
 if "messages" not in st.session_state:
-    st.session_state.messages = []
+    st.session_state.messages = load_persistent_history()
 if "attached_docs" not in st.session_state:
     st.session_state.attached_docs = {}  # doc_id -> filename
 if "top_k" not in st.session_state:
@@ -241,13 +281,21 @@ def get_selected_doc_ids(override_target: Optional[str] = None) -> Optional[List
 # ─────────────────────────────────────────────────────────────────────────────
 
 if mode == "Study Chat":
-    selected_target = st.session_state.get("global_material_target", "all")
-    if st.session_state.attached_docs:
-        if selected_target == "all":
-            docs_str = f"All Uploaded Materials ({len(st.session_state.attached_docs)} files)"
-        else:
-            docs_str = st.session_state.attached_docs.get(selected_target, selected_target)
-        st.markdown(f'<div class="doc-pill">Active Material Target: {docs_str}</div>', unsafe_allow_html=True)
+    col_hdr1, col_hdr2 = st.columns([4, 1])
+    with col_hdr1:
+        selected_target = st.session_state.get("global_material_target", "all")
+        if st.session_state.attached_docs:
+            if selected_target == "all":
+                docs_str = f"All Uploaded Materials ({len(st.session_state.attached_docs)} files)"
+            else:
+                docs_str = st.session_state.attached_docs.get(selected_target, selected_target)
+            st.markdown(f'<div class="doc-pill">Active Material Target: {docs_str}</div>', unsafe_allow_html=True)
+    with col_hdr2:
+        if st.session_state.messages:
+            if st.button("Clear Chat History", key="clear_chat_btn", use_container_width=True):
+                st.session_state.messages = []
+                clear_persistent_history()
+                st.rerun()
 
     if not st.session_state.messages:
         st.markdown("<h2 style='text-align: center; margin-top: 1.5rem;'>Study Assistant Chat</h2>", unsafe_allow_html=True)
@@ -319,12 +367,19 @@ if mode == "Study Chat":
         with st.chat_message("assistant"):
             with st.spinner("Analyzing study materials..."):
                 doc_ids = get_selected_doc_ids()
+                # Format past conversation history (excluding current user query)
+                chat_history_payload = [
+                    {"role": m["role"], "content": m["content"]}
+                    for m in st.session_state.messages[:-1]
+                    if m.get("role") in ("user", "assistant")
+                ]
                 payload = {
                     "question": user_query,
                     "doc_ids": doc_ids,
                     "top_k": st.session_state.top_k,
                     "alpha": st.session_state.alpha,
                     "stream": False,
+                    "chat_history": chat_history_payload,
                 }
                 try:
                     resp = requests.post(
@@ -353,6 +408,7 @@ if mode == "Study Chat":
                             "content": answer,
                             "meta": data,
                         })
+                        save_persistent_history(st.session_state.messages)
                     else:
                         st.error(f"Error ({resp.status_code}): {resp.text}")
                 except requests.exceptions.Timeout:

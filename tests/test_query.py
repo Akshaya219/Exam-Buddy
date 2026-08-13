@@ -76,6 +76,27 @@ class TestQueryEndpoint:
         resp = await client.post("/api/v1/query", json={"question": "x" * 3000})
         assert resp.status_code == 422
 
+    async def test_query_with_chat_history(self, client, mock_chroma, mock_llm):
+        with patch("app.routers.query.retrieve_chunks",
+                   new=AsyncMock(return_value=[_mock_chunk()])) as mock_retrieve, \
+             patch("app.routers.query.is_ollama_available_async", new=AsyncMock(return_value=False)):
+
+            resp = await client.post("/api/v1/query", json={
+                "question": "How does it work?",
+                "chat_history": [
+                    {"role": "user", "content": "What is photosystem II?"},
+                    {"role": "assistant", "content": "Photosystem II is a protein complex in plants."}
+                ],
+            })
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "answer" in data
+        # Check that retrieve_chunks was called with reformulated search query
+        mock_retrieve.assert_called_once()
+        query_arg = mock_retrieve.call_args.kwargs.get("query") or mock_retrieve.call_args.args[0]
+        assert "Photosystem II" in query_arg
+
 
 class TestDocumentEndpoints:
     async def test_list_documents_returns_200(self, client):

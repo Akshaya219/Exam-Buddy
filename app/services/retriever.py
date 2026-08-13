@@ -138,37 +138,37 @@ async def retrieve_chunks(
             filter_doc_ids=filter_doc_ids,
         )
 
-    # ── Step 2: BM25 search (sync in thread pool) ─────────────────────────────
-    # Build BM25 corpus from semantic results first (fast path),
-    # expanding with full collection only when semantic is unavailable
-    corpus = [
-        {"chunk_id": c.chunk_id, "text": c.text, "metadata": c.metadata}
-        for c in semantic_chunks
-    ]
+    # ── Step 2: BM25 search over full document corpus ─────────────────────────
+    try:
+        from app.services.vector_store import _get_collection
 
-    if not corpus:
-        # Degraded mode: pull raw docs from ChromaDB for BM25
-        try:
-            import chromadb
-            from app.services.vector_store import _get_collection
+        def _fetch_corpus():
+            col = _get_collection()
+            if col is None:
+                return []
+            where = None
+            if filter_doc_ids:
+                if len(filter_doc_ids) == 1:
+                    where = {"doc_id": filter_doc_ids[0]}
+                else:
+                    where = {"doc_id": {"$in": filter_doc_ids}}
+            results = col.get(where=where, include=["documents", "metadatas"])
+            return [
+                {"chunk_id": cid, "text": txt, "metadata": meta}
+                for cid, txt, meta in zip(
+                    results.get("ids", []),
+                    results.get("documents", []),
+                    results.get("metadatas", []),
+                )
+            ]
 
-            def _fetch_corpus():
-                col = _get_collection()
-                where = {"doc_id": {"$in": filter_doc_ids}} if filter_doc_ids else None
-                results = col.get(where=where, include=["documents", "metadatas"])
-                return [
-                    {"chunk_id": cid, "text": txt, "metadata": meta}
-                    for cid, txt, meta in zip(
-                        results.get("ids", []),
-                        results.get("documents", []),
-                        results.get("metadatas", []),
-                    )
-                ]
-
-            corpus = await asyncio.to_thread(_fetch_corpus)
-        except Exception as exc:
-            logger.warning("Could not build BM25 corpus: %s", exc)
-            corpus = []
+        corpus = await asyncio.to_thread(_fetch_corpus)
+    except Exception as exc:
+        logger.warning("Could not build BM25 corpus from vector store: %s", exc)
+        corpus = [
+            {"chunk_id": c.chunk_id, "text": c.text, "metadata": c.metadata}
+            for c in semantic_chunks
+        ]
 
     bm25_results = await asyncio.to_thread(_bm25_search, query, corpus, k * 2)
 
